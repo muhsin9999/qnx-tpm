@@ -118,10 +118,13 @@ checking its public key is identical. That path is written but has not yet
 been hit in a test run.
 
 ```
+driver pid before:   475159 , tabrm pid:   475160
 slm: Component 'tpm-tis' (pid 475159) terminated by uncaught signal 11
-      3.027 s  call failed: tcti:IO failure
-      3.085 s  service back: first good call after the failure
-PASS  heartbeat: service recovered after the failure (… still signing with the key made before the crash)
+       3.025 s  call failed: tcti:IO failure
+       3.086 s  service back: first good call after the failure
+      134 calls in 8 s: 133 good, 1 failed; longest gap between good calls 129.1 ms
+PASS  heartbeat: service recovered after the failure (83 good calls since, still signing with the key made before the crash)
+driver pid after:    557079 , tabrm pid:   475160
 ```
 
 **Finding:** with two or more concurrent clients, QNX's tabrm sometimes stalls
