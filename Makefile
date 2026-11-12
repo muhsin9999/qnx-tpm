@@ -39,7 +39,7 @@ QOUT    = build/qnx
 DRV     = src/driver/tpm_tis_drv.c src/driver/hw_mmio.c $(TIS)
 DRV_H   = src/driver/hw_mmio.h src/driver/tpm_dcmd.h $(TIS_H)
 
-qnx: $(QOUT)/tpm-tis $(QOUT)/tpm0-selftest
+qnx: $(QOUT)/tpm-tis $(QOUT)/tpm0-selftest $(QOUT)/libtcti-tpmdev.so.1
 
 $(QOUT)/tpm-tis: $(DRV) $(DRV_H)
 	@mkdir -p $(QOUT)
@@ -48,5 +48,9 @@ $(QOUT)/tpm-tis: $(DRV) $(DRV_H)
 $(QOUT)/tpm0-selftest: src/tools/tpm0_selftest.c tests/tpm2_cmd.h tests/sha256.h src/driver/tpm_dcmd.h
 	@mkdir -p $(QOUT)
 	$(QCC) $(QCFLAGS) -Itests -Isrc/driver -o $@ src/tools/tpm0_selftest.c
+
+$(QOUT)/libtcti-tpmdev.so.1: src/tcti/tcti_tpmdev.c src/driver/tpm_dcmd.h
+	@mkdir -p $(QOUT)
+	$(QCC) $(QCFLAGS) -shared -fPIC -Isrc/driver -Wl,-soname,libtcti-tpmdev.so.1 -o $@ src/tcti/tcti_tpmdev.c
 
 .PHONY: qnx

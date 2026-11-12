@@ -18,8 +18,22 @@ This project writes that missing piece for TPMs with the standard **FIFO
   and publishes `/dev/tpm0`: write one command, read its response. It allows
   one writer at a time, and read-only opens for `devctl()` (chip identity and
   counters; cancel the running command). It can drop root once set up (`-U`).
-- *(next)* `src/tcti/`: the module QNX's `tabrm` loads to reach `/dev/tpm0`,
-  so the stock `tpm2_*` tools work.
+- `src/tcti/`: `libtcti-tpmdev.so.1`, a standard TSS 2.0 TCTI module. QNX's
+  `tabrm` loads it (`tcti_module_name` in `tools/qnx/tabrm.cfg`) to reach
+  `/dev/tpm0`, so QNX's stock `tpm2_*` tools work through `/dev/tpmrm0`.
+
+```
+tpm2_* tools / your app (ESAPI)
+   │ libtcti_tabrm            (QNX)
+   ▼
+/dev/tpmrm0  tabrm            (QNX's TPM broker and resource manager)
+   │ libtcti-tpmdev.so.1      (this project)
+   ▼
+/dev/tpm0    tpm-tis          (this project: QNX resource manager)
+   │ FIFO registers at 0xFED40000
+   ▼
+TPM 2.0 chip   (in QEMU: tpm-tis device -> swtpm on the host)
+```
 
 ## Testing on a Linux host
 
@@ -42,7 +56,7 @@ make check
 
 ```sh
 source ~/qnx800/qnxsdp-env.sh
-make qnx                            # build/qnx/tpm-tis, tpm0-selftest
+make qnx                            # build/qnx/tpm-tis, tpm0-selftest, libtcti-tpmdev.so.1
 tools/qnx/vm-image.sh --autotest    # test VM in ~/qnxvm-tpm with our programs
 tools/qnx/vm-test.sh                # boot it headless with a tpm-tis + swtpm, run the self-test
 ```
@@ -54,6 +68,18 @@ tpm-tis: TPM 2.0 at 0xfed40000, vendor 1014 device 0001 rev 1, FIFO, locality 0
 PASS  1000 x GetRandom(32): 0 failed, mean 5865 us, worst 79069 us
 PASS  PCR16 from the TPM equals SHA-256 computed on QNX
 INFO  driver: 1006 commands, 0 errors, 0 timeouts, 0 retries
+```
+
+With QNX's stack on top (`results/2026-11-12-tabrm-stack.log`), the stock
+tools run unmodified:
+
+```
+$ tpm2_getrandom --hex 16
+fac9e9d9667d8dd7343da66e3cafe0f9
+$ tpm2_getcap properties-fixed      # TPM2_PT_FAMILY_INDICATOR "2.0", TPM2_PT_MANUFACTURER "IBM"
+$ tpm2_pcrread sha256:16
+  sha256:
+    16: 0x657127CE750F19C86F90961395A1A7F428F502362A05EB62231DAB5D2F4C5F96
 ```
 
 The timings are for an emulated TPM: every register access exits from the

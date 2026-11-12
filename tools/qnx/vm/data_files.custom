@@ -1,7 +1,35 @@
-# qnx-tpm: our programs on the VM's /data partition.
+# qnx-tpm: our programs on the VM's /data partition, plus QNX's own TPM
+# stack (tabrm, TSS libraries, tpm2 tools) taken from your QNX SDP 8.0
+# install at image build time (they are not in this repository).
 # @OUT@ and @TOOLS@ are filled in by tools/qnx/vm-image.sh.
 [uid=0 gid=0 dperms=755 type=dir] qnx-tpm
 [uid=0 gid=0 perms=755] qnx-tpm/tpm-tis=@OUT@/tpm-tis
 [uid=0 gid=0 perms=755] qnx-tpm/tpm0-selftest=@OUT@/tpm0-selftest
+[uid=0 gid=0 perms=755] qnx-tpm/lib/libtcti-tpmdev.so.1=@OUT@/libtcti-tpmdev.so.1
+[uid=0 gid=0 perms=644] qnx-tpm/tabrm.cfg=@TOOLS@/tabrm.cfg
 [uid=0 gid=0 perms=755] qnx-tpm/autorun.sh=@TOOLS@/autorun.sh
+# QNX TCG stack (com.qnx.qnx800.target.security.tcg)
+[uid=0 gid=0 perms=755] qnx-tpm/bin/tabrm=sbin/tabrm
+[uid=0 gid=0 perms=755] qnx-tpm/lib/tabrm_rm_mod_intel.so=lib/dll/tabrm_rm_mod_intel.so
+[uid=0 gid=0 perms=755] qnx-tpm/lib/libtcti_tabrm.so.1=lib/libtcti_tabrm.so.1
+[uid=0 gid=0 perms=755] qnx-tpm/lib/libtss2_helper.so.1=lib/libtss2_helper.so.1
+[uid=0 gid=0 perms=755] qnx-tpm/lib/libtss2-esys.so.1=usr/lib/libtss2-esys.so.1
+[uid=0 gid=0 perms=755] qnx-tpm/lib/libtss2-sys.so.1=usr/lib/libtss2-sys.so.1
+[uid=0 gid=0 perms=755] qnx-tpm/lib/libtss2-mu.so.1=usr/lib/libtss2-mu.so.1
+[uid=0 gid=0 perms=755] qnx-tpm/lib/libtss2-rc.so.1=usr/lib/libtss2-rc.so.1
+[uid=0 gid=0 perms=755] qnx-tpm/lib/libtss2-tctildr.so.1=usr/lib/libtss2-tctildr.so.1
+[uid=0 gid=0 perms=755] qnx-tpm/lib/libcurl.so.12=usr/lib/libcurl.so.12
+[uid=0 gid=0 perms=755] qnx-tpm/lib/libcares.so.8=usr/lib/libcares.so.8
+[uid=0 gid=0 perms=755] qnx-tpm/bin/tpm2_getrandom=usr/bin/tpm2_getrandom
+[uid=0 gid=0 perms=755] qnx-tpm/bin/tpm2_pcrread=usr/bin/tpm2_pcrread
+[uid=0 gid=0 perms=755] qnx-tpm/bin/tpm2_pcrextend=usr/bin/tpm2_pcrextend
+[uid=0 gid=0 perms=755] qnx-tpm/bin/tpm2_pcrreset=usr/bin/tpm2_pcrreset
+[uid=0 gid=0 perms=755] qnx-tpm/bin/tpm2_createprimary=usr/bin/tpm2_createprimary
+[uid=0 gid=0 perms=755] qnx-tpm/bin/tpm2_create=usr/bin/tpm2_create
+[uid=0 gid=0 perms=755] qnx-tpm/bin/tpm2_load=usr/bin/tpm2_load
+[uid=0 gid=0 perms=755] qnx-tpm/bin/tpm2_unseal=usr/bin/tpm2_unseal
+[uid=0 gid=0 perms=755] qnx-tpm/bin/tpm2_policypcr=usr/bin/tpm2_policypcr
+[uid=0 gid=0 perms=755] qnx-tpm/bin/tpm2_startauthsession=usr/bin/tpm2_startauthsession
+[uid=0 gid=0 perms=755] qnx-tpm/bin/tpm2_flushcontext=usr/bin/tpm2_flushcontext
+[uid=0 gid=0 perms=755] qnx-tpm/bin/tpm2_getcap=usr/bin/tpm2_getcap
 @AUTOTEST@

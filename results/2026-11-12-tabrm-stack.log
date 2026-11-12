@@ -1,0 +1,48 @@
+# Full stack on QNX, 2026-11-12 17:55 UTC: tpm-tis -> libtcti-tpmdev -> QNX tabrm -> stock tpm2 tools
+# QNX SDP 8.0 in QEMU 8.2.2 (KVM, nested in WSL2), tpm-tis device backed by swtpm 0.7.3
+=== qnx-tpm autotest: QNX qnxtpm 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64
+--- 1. driver
+tpm-tis: TPM 2.0 at 0xfed40000, vendor 1014 device 0001 rev 1, FIFO, locality 0
+tpm-tis: serving /dev/tpm0
+crw-rw----  1 root root 0,   1 2026-11-12 17:55 /dev/tpm0
+PASS  TPM2_Startup (or already started)
+PASS  1000 x GetRandom(32): 0 failed, mean 2852 us, worst 20101 us
+PASS  PCR_Reset(16)
+PASS  PCR16 reads all zeros after reset
+PASS  PCR_Extend(16, sha256 of update)
+PASS  PCR16 from the TPM equals SHA-256 computed on QNX
+      TPM : 657127ce750f19c86f90961395a1a7f428f502362a05eb62231dab5d2f4c5f96
+      QNX : 657127ce750f19c86f90961395a1a7f428f502362a05eb62231dab5d2f4c5f96
+INFO  vendor 1014 device 0001 rev 1 at 0xfed40000, locality 0
+INFO  driver: 1006 commands, 0 errors, 0 timeouts, 0 retries, slowest 19609 us
+SELFTEST PASSED
+--- 2. QNX tabrm on top of the driver
+nr--r--r--  1 root root 0 2026-11-12 17:55 /dev/tpmrm0
+--- 3. stock tpm2 tools through tabrm
+fac9e9d9667d8dd7343da66e3cafe0f9 (rc=0)
+TPM2_PT_FAMILY_INDICATOR:
+  raw: 0x322E3000
+TPM2_PT_MANUFACTURER:
+  raw: 0x49424D00
+  sha256:
+    16: 0x657127CE750F19C86F90961395A1A7F428F502362A05EB62231DAB5D2F4C5F96
+(rc=0)
+=== pidin
+     pid name                                                                             prio 
+  315412 data/qnx-tpm/bin/tabrm                                                            10r 
+  315412 data/qnx-tpm/bin/tabrm                                                            10r 
+  315412 data/qnx-tpm/bin/tabrm                                                            10r 
+  315412 data/qnx-tpm/bin/tabrm                                                            10r 
+=== slog2
+Nov 12 17:55:37.300                   tabrm.315412                  low*     0  tabrm: config: config file: /data/qnx-tpm/tabrm.cfg [config.c(288)]
+Nov 12 17:55:37.300                   tabrm.315412                  low      0  tabrm: config: dev path: /dev/tpmrm0 [config.c(289)]
+Nov 12 17:55:37.300                   tabrm.315412                  low      0  tabrm: config: tcti module path: /data/qnx-tpm/lib/libtcti-tpmdev.so.1 [config.c(290)]
+Nov 12 17:55:37.300                   tabrm.315412                  low      0  tabrm: config: rm module path: /data/qnx-tpm/lib/tabrm_rm_mod_intel.so [config.c(291)]
+Nov 12 17:55:37.300                   tabrm.315412                  low      0  tabrm: config: run as: daemon [config.c(292)]
+Nov 12 17:55:37.300                   tabrm.315412                  low      0  tabrm: loading tcti module /data/qnx-tpm/lib/libtcti-tpmdev.so.1 [cmd_handler.c(908)]
+Nov 12 17:55:37.350                   tabrm.315412                  low      0  tabrm: loaded rm module: name: 'intel_rm', version: '2.4.1' [cmd_handler.c(984)]
+Nov 12 17:55:37.350                   tabrm.315412                  low      0  tabrm_rm_mod_intel: config: flush_all_sessions: false [intel_rm.c(468)]
+Nov 12 17:55:37.350                   tabrm.315412                  low      0  tabrm_rm_mod_intel: config: max_transient_objects: 16 [intel_rm.c(469)]
+Nov 12 17:55:37.350                   tabrm.315412                  low      0  tabrm_rm_mod_intel: config: max_sessions: 16 [intel_rm.c(470)]
+Nov 12 17:55:37.350                   tabrm.315412                  low      0  tabrm_rm_mod_intel: config: version: 2.4.1 [intel_rm.c(471)]
+=== qnx-tpm autotest done
