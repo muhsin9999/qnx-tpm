@@ -32,6 +32,7 @@
 [uid=0 gid=0 perms=755] qnx-tpm/bin/tpm2_pcrread=usr/bin/tpm2_pcrread
 [uid=0 gid=0 perms=755] qnx-tpm/bin/tpm2_pcrextend=usr/bin/tpm2_pcrextend
 [uid=0 gid=0 perms=755] qnx-tpm/bin/tpm2_pcrreset=usr/bin/tpm2_pcrreset
+[uid=0 gid=0 perms=755] qnx-tpm/bin/tpm2_pcrevent=usr/bin/tpm2_pcrevent
 [uid=0 gid=0 perms=755] qnx-tpm/bin/tpm2_createprimary=usr/bin/tpm2_createprimary
 [uid=0 gid=0 perms=755] qnx-tpm/bin/tpm2_create=usr/bin/tpm2_create
 [uid=0 gid=0 perms=755] qnx-tpm/bin/tpm2_load=usr/bin/tpm2_load
