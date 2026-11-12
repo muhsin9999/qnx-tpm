@@ -9,6 +9,9 @@ export PATH=$D/bin:$PATH
 export TPM2TOOLS_TCTI="$D/lib/libtcti_tabrm.so.1:/dev/tpmrm0"
 (
     echo "=== qnx-tpm autotest: $(uname -a)"
+    echo "--- 0. register trace: one TPM2_Startup and one GetRandom, every register access"
+    $D/tpm-regtrace > /tmp/regtrace.txt; grep INFO /tmp/regtrace.txt
+    [ -n "${REGTRACE_DUMP:-}" ] && grep "^REG " /tmp/regtrace.txt
     echo "--- 1. driver"
     if ! $D/tpm-tis -S ${TPM_TIS_ARGS:-}; then
         echo "driver did not start"

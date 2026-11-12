@@ -8,6 +8,7 @@
 [uid=0 gid=0 perms=755] qnx-tpm/tpm-stress=@OUT@/tpm-stress
 [uid=0 gid=0 perms=755] qnx-tpm/tpm-heartbeat=@OUT@/tpm-heartbeat
 [uid=0 gid=0 perms=755] qnx-tpm/ota-gate=@OUT@/ota-gate
+[uid=0 gid=0 perms=755] qnx-tpm/tpm-regtrace=@OUT@/tpm-regtrace
 [uid=0 gid=0 perms=644] qnx-tpm/ota/update-v2.bin=@BUILD@/ota/update-v2.bin
 [uid=0 gid=0 perms=644] qnx-tpm/ota/update-v2-tampered.bin=@BUILD@/ota/update-v2-tampered.bin
 [uid=0 gid=0 perms=644] qnx-tpm/slm-tpm.xml=@TOOLS@/slm-tpm.xml
