@@ -19,8 +19,41 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <pthread.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
+
+/* Optional call trace for debugging the module inside tabrm:
+ * set TCTI_TPMDEV_TRACE=/path/file in tabrm's environment. */
+static FILE *trace_fp;
+static pthread_once_t trace_once = PTHREAD_ONCE_INIT;
+static void trace_open(void)
+{
+    const char *p = getenv("TCTI_TPMDEV_TRACE");
+    if (p && *p) {
+        trace_fp = fopen(p, "a");
+        if (trace_fp)
+            setvbuf(trace_fp, NULL, _IOLBF, 0);
+    }
+}
+static void trace(const char *fmt, ...)
+{
+    struct timespec ts;
+    va_list ap;
+    pthread_once(&trace_once, trace_open);
+    if (!trace_fp)
+        return;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    fprintf(trace_fp, "%ld.%06ld t%d ", (long)ts.tv_sec, ts.tv_nsec / 1000, (int)pthread_self());
+    va_start(ap, fmt);
+    vfprintf(trace_fp, fmt, ap);
+    va_end(ap);
+    fputc('\n', trace_fp);
+}
 
 #define TCTI_TPMDEV_MAGIC 0x5154504D44455631ULL   /* "QTPMDEV1" */
 #define RSP_MAX 4096
@@ -62,6 +95,7 @@ static TSS2_RC tpmdev_transmit(TSS2_TCTI_CONTEXT *c, size_t size, const uint8_t 
     if (n != (ssize_t)size)
         return TCTI_RC(TSS2_BASE_RC_IO_ERROR);
     t->state = ST_SENT;
+    trace("transmit cc=%#x size=%zu", (unsigned)((cmd[6] << 24) | (cmd[7] << 16) | (cmd[8] << 8) | cmd[9]), size);
     return TSS2_RC_SUCCESS;
 }
 
@@ -85,7 +119,8 @@ static TSS2_RC tpmdev_receive(TSS2_TCTI_CONTEXT *c, size_t *size, uint8_t *rsp, 
     tcti_tpmdev *t = ctx_of(c);
     TSS2_RC rc;
 
-    (void)timeout;
+    trace("receive size=%zu rsp=%s timeout=%d state=%d", size ? *size : 0, rsp ? "buf" : "NULL", (int)timeout,
+          t ? (int)t->state : -1);
     if (!t)
         return TCTI_RC(TSS2_BASE_RC_BAD_CONTEXT);
     if (!size)
@@ -113,6 +148,7 @@ static TSS2_RC tpmdev_receive(TSS2_TCTI_CONTEXT *c, size_t *size, uint8_t *rsp, 
 static void tpmdev_finalize(TSS2_TCTI_CONTEXT *c)
 {
     tcti_tpmdev *t = ctx_of(c);
+    trace("finalize");
     if (!t)
         return;
     if (t->fd >= 0)
@@ -124,6 +160,7 @@ static void tpmdev_finalize(TSS2_TCTI_CONTEXT *c)
 static TSS2_RC tpmdev_cancel(TSS2_TCTI_CONTEXT *c)
 {
     tcti_tpmdev *t = ctx_of(c);
+    trace("cancel");
     if (!t)
         return TCTI_RC(TSS2_BASE_RC_BAD_CONTEXT);
     if (devctl(t->fd, DCMD_TPM_CANCEL, NULL, 0, NULL) != EOK)
@@ -134,6 +171,7 @@ static TSS2_RC tpmdev_cancel(TSS2_TCTI_CONTEXT *c)
 static TSS2_RC tpmdev_get_poll_handles(TSS2_TCTI_CONTEXT *c, TSS2_TCTI_POLL_HANDLE *h, size_t *num)
 {
     tcti_tpmdev *t = ctx_of(c);
+    trace("getPollHandles h=%s", h ? "buf" : "NULL");
     if (!t)
         return TCTI_RC(TSS2_BASE_RC_BAD_CONTEXT);
     if (!num)
@@ -154,6 +192,7 @@ static TSS2_RC tpmdev_set_locality(TSS2_TCTI_CONTEXT *c, uint8_t locality)
 {
     tcti_tpmdev *t = ctx_of(c);
     tpm_drv_info info;
+    trace("setLocality %u", locality);
     if (!t)
         return TCTI_RC(TSS2_BASE_RC_BAD_CONTEXT);
     if (devctl(t->fd, DCMD_TPM_GET_INFO, &info, sizeof info, NULL) != EOK)
@@ -163,7 +202,8 @@ static TSS2_RC tpmdev_set_locality(TSS2_TCTI_CONTEXT *c, uint8_t locality)
 
 static TSS2_RC tpmdev_make_sticky(TSS2_TCTI_CONTEXT *c, TPM2_HANDLE *handle, uint8_t sticky)
 {
-    (void)c; (void)handle; (void)sticky;
+    (void)c; (void)handle;
+    trace("makeSticky %u", sticky);
     return TCTI_RC(TSS2_BASE_RC_NOT_IMPLEMENTED);   /* a resource-manager feature */
 }
 
@@ -201,6 +241,7 @@ TSS2_RC Tss2_Tcti_Tpmdev_Init(TSS2_TCTI_CONTEXT *c, size_t *size, const char *co
     if (*size < sizeof *t)
         return TCTI_RC(TSS2_BASE_RC_INSUFFICIENT_BUFFER);
 
+    trace("init conf=%s", conf ? conf : "(null)");
     memset(t, 0, sizeof *t);
     parse_config(conf, t->path, sizeof t->path);
     t->fd = open(t->path, O_RDWR | O_CLOEXEC);

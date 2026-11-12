@@ -1,0 +1,46 @@
+# tabrm stall with 2 concurrent ESAPI clients, 2026-11-12 18:40 UTC
+# Same image passes with 1 client (5/5 runs) and stalls in about half the runs with 2 or 4 clients.
+# At the stall: tpm-tis threads all idle in RECEIVE; tabrm threads in CONDVAR; clients REPLY-blocked on tabrm;
+# the TCTI trace shows every call tabrm made into libtcti-tpmdev returned, last one a completed FlushContext.
+--- 4. stress: several clients at once through tabrm
+PASS  second writer on /dev/tpm0 refused with EBUSY
+!!! stress still running after 45 s; thread states:
+     pid tid name                         prio STATE          Blocked                     
+  290837   1 data/qnx-tpm/tpm-tis          10r RECEIVE        1                           
+  290837   2 data/qnx-tpm/tpm-tis          10r RECEIVE        1                           
+  290837   3 data/qnx-tpm/tpm-tis          10r RECEIVE        1                           
+  319510   1 data/qnx-tpm/bin/tabrm        10r SIGWAITINFO                                
+  319510   2 data/qnx-tpm/bin/tabrm        10r CONDVAR        (0x14974c6624)              
+  319510   3 data/qnx-tpm/bin/tabrm        10r CONDVAR        (0x14974c4b68)              
+  319510   4 data/qnx-tpm/bin/tabrm        10r RECEIVE        1                           
+  389143   1 data/qnx-tpm/tpm-stress       10r REPLY          143370                      
+  397336   1 data/qnx-tpm/tpm-stress       10r REPLY          319510                      
+  397338   1 data/qnx-tpm/tpm-stress       10r REPLY          319510                      
+--- last TCTI calls from tabrm
+23.396111 t2 transmit cc=0x165 size=14
+23.396213 t2 receive size=0 rsp=NULL timeout=-1 state=1
+23.396231 t2 receive size=10 rsp=buf timeout=-1 state=2
+23.407915 t2 transmit cc=0x161 size=434
+23.407956 t2 receive size=0 rsp=NULL timeout=-1 state=1
+23.408037 t2 receive size=14 rsp=buf timeout=-1 state=2
+23.412556 t2 transmit cc=0x177 size=120
+23.412575 t2 receive size=4096 rsp=buf timeout=-1 state=1
+23.421460 t2 transmit cc=0x162 size=14
+23.421512 t2 receive size=0 rsp=NULL timeout=-1 state=1
+23.421590 t2 receive size=434 rsp=buf timeout=-1 state=2
+23.422688 t2 transmit cc=0x165 size=14
+23.422705 t2 receive size=0 rsp=NULL timeout=-1 state=1
+23.422721 t2 receive size=10 rsp=buf timeout=-1 state=2
+23.431402 t2 transmit cc=0x161 size=434
+23.431525 t2 receive size=0 rsp=NULL timeout=-1 state=1
+23.431550 t2 receive size=14 rsp=buf timeout=-1 state=2
+23.438146 t2 transmit cc=0x177 size=120
+23.438189 t2 receive size=4096 rsp=buf timeout=-1 state=1
+23.446748 t2 transmit cc=0x162 size=14
+23.446799 t2 receive size=0 rsp=NULL timeout=-1 state=1
+23.446885 t2 receive size=434 rsp=buf timeout=-1 state=2
+23.448673 t2 transmit cc=0x165 size=14
+23.448816 t2 receive size=0 rsp=NULL timeout=-1 state=1
+23.448844 t2 receive size=10 rsp=buf timeout=-1 state=2
+Terminated 
+=== pidin
