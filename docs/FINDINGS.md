@@ -9,9 +9,9 @@ contexts constantly.
 
 | Clients | Runs | Stalled |
 |---|---|---|
-| 1 × 300 rounds | 5 (plus every standard run since) | 0 |
-| 2 × 150 rounds | 6, later 4 more | 3, then 1 |
-| 4 × 50 rounds | 5 | 2 |
+| 1 × 300 rounds | 7 | 0 |
+| 2 × 150 rounds | 10 | 4 |
+| 4 × 50 rounds | 10 | 4 |
 
 A stalled run never recovers: the clients wait forever. The watchdog in
 `tools/qnx/autorun.sh` captures the system state after 45–60 s.
