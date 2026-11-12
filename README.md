@@ -82,6 +82,25 @@ $ tpm2_pcrread sha256:16
     16: 0x657127CE750F19C86F90961395A1A7F428F502362A05EB62231DAB5D2F4C5F96
 ```
 
+**Stress** (`results/2026-11-12-stress.log`): a client using QNX's TSS
+(ESAPI) through tabrm creates an ECC P-256 key in the TPM, then runs 300
+rounds of GetRandom plus 60 sign-and-verify cycles. A tampered digest must be
+rejected every time.
+
+```
+PASS  second writer on /dev/tpm0 refused with EBUSY
+PASS  1 clients x 300 rounds: 481 TPM calls, 0 failed, 60 signatures made and verified, tampered digests rejected
+PASS  driver: 1027 commands reached the chip (incl. tabrm's context swaps), 0 errors, 0 timeouts, 0 retries
+```
+
+**No TPM fitted:** `NO_TPM=1 tools/qnx/vm-test.sh` boots without the device.
+The driver reports `no usable TPM at 0xfed40000` and exits.
+
+**Finding:** with two or more concurrent clients, QNX's tabrm sometimes stalls
+while our driver and TCTI are idle with every call answered. See
+[docs/FINDINGS.md](docs/FINDINGS.md) for the evidence and how to reproduce
+it.
+
 The timings are for an emulated TPM: every register access exits from the
 VM to QEMU, and QEMU talks to swtpm over a socket. The VM itself runs nested
 inside WSL2. A real chip will differ.

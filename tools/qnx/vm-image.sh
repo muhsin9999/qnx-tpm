@@ -7,8 +7,14 @@ REPO=$(cd "$(dirname "$0")/../.." && pwd)
 VM=${QNX_TPM_VM:-$HOME/qnxvm-tpm}
 AUTOTEST=""
 [ "${1:-}" = --autotest ] && AUTOTEST="[uid=0 gid=0 perms=644] qnx-tpm/AUTOTEST=$REPO/tools/qnx/vm/data_files.custom"
+# Optional test settings for autorun.sh, e.g. AUTOTEST_ENV="SELFTEST_N=100 TPM_TIS_ARGS=-v"
+AUTOENV=""
+if [ -n "${AUTOTEST_ENV:-}" ]; then
+    mkdir -p "$REPO/build"; printf '%s\n' $AUTOTEST_ENV > "$REPO/build/autotest.env"
+    AUTOENV="[uid=0 gid=0 perms=644] qnx-tpm/autotest.env=$REPO/build/autotest.env"
+fi
 mkdir -p "$VM/local/snippets"
-sed -e "s|@OUT@|$REPO/build/qnx|g" -e "s|@TOOLS@|$REPO/tools/qnx|g" -e "s|@AUTOTEST@|$AUTOTEST|" \
+sed -e "s|@OUT@|$REPO/build/qnx|g" -e "s|@TOOLS@|$REPO/tools/qnx|g" -e "s|@AUTOTEST@|$AUTOTEST|" -e "s|@AUTOENV@|$AUTOENV|" \
     "$REPO/tools/qnx/vm/data_files.custom" > "$VM/local/snippets/data_files.custom"
 cp "$REPO/tools/qnx/vm/post_start.custom" "$VM/local/snippets/post_start.custom"
 cd "$VM"
