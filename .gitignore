@@ -1,0 +1,5 @@
+build/
+notes/
+*.o
+__pycache__/
+.venv/
