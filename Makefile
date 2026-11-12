@@ -31,3 +31,22 @@ clean:
 	rm -rf build
 
 .PHONY: all check clean
+
+# ---- QNX 8.0 build (x86_64). Needs: source ~/qnx800/qnxsdp-env.sh ----
+QCC     = qcc -Vgcc_ntox86_64
+QCFLAGS = -std=gnu99 -O2 -g -Wall -Wextra -Werror
+QOUT    = build/qnx
+DRV     = src/driver/tpm_tis_drv.c src/driver/hw_mmio.c $(TIS)
+DRV_H   = src/driver/hw_mmio.h src/driver/tpm_dcmd.h $(TIS_H)
+
+qnx: $(QOUT)/tpm-tis $(QOUT)/tpm0-selftest
+
+$(QOUT)/tpm-tis: $(DRV) $(DRV_H)
+	@mkdir -p $(QOUT)
+	$(QCC) $(QCFLAGS) -Isrc/tis -Isrc/driver -o $@ $(DRV)
+
+$(QOUT)/tpm0-selftest: src/tools/tpm0_selftest.c tests/tpm2_cmd.h tests/sha256.h src/driver/tpm_dcmd.h
+	@mkdir -p $(QOUT)
+	$(QCC) $(QCFLAGS) -Itests -Isrc/driver -o $@ src/tools/tpm0_selftest.c
+
+.PHONY: qnx

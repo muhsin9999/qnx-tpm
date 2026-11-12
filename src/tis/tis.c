@@ -55,10 +55,19 @@ static int read_sts(tis_dev *d, uint32_t *sts)
     return rc;
 }
 
+/* Poll fast at first (most TPM steps finish in microseconds), then back off
+ * to 1 ms so a long command (key generation) does not burn the CPU. */
+static void backoff(tis_dev *d, uint64_t start)
+{
+    uint64_t waited = d->ops->now_us(d->ctx) - start;
+    d->ops->sleep_us(d->ctx, waited < 2000 ? d->poll_us : 1000);
+}
+
 /* Poll TPM_STS until (sts & mask) == want, or timeout. */
 static int wait_sts(tis_dev *d, uint32_t mask, uint32_t want, uint32_t timeout_ms, uint32_t *out)
 {
-    uint64_t end = d->ops->now_us(d->ctx) + (uint64_t)timeout_ms * 1000u;
+    uint64_t start = d->ops->now_us(d->ctx);
+    uint64_t end = start + (uint64_t)timeout_ms * 1000u;
     for (;;) {
         uint32_t sts;
         int rc = read_sts(d, &sts);
@@ -73,14 +82,15 @@ static int wait_sts(tis_dev *d, uint32_t mask, uint32_t want, uint32_t timeout_m
             d->stats.timeouts++;
             return TIS_E_TIMEOUT;
         }
-        d->ops->sleep_us(d->ctx, d->poll_us);
+        backoff(d, start);
     }
 }
 
 /* Wait until the TPM accepts (or offers) at least one byte. */
 static int wait_burst(tis_dev *d, uint32_t *burst)
 {
-    uint64_t end = d->ops->now_us(d->ctx) + (uint64_t)d->t.a_ms * 1000u;
+    uint64_t start = d->ops->now_us(d->ctx);
+    uint64_t end = start + (uint64_t)d->t.a_ms * 1000u;
     for (;;) {
         uint32_t sts;
         int rc = read_sts(d, &sts);
@@ -93,7 +103,7 @@ static int wait_burst(tis_dev *d, uint32_t *burst)
             d->stats.timeouts++;
             return TIS_E_TIMEOUT;
         }
-        d->ops->sleep_us(d->ctx, d->poll_us);
+        backoff(d, start);
     }
 }
 
@@ -109,7 +119,7 @@ int tis_init(tis_dev *d, const tis_ops *ops, void *ctx, unsigned locality)
     d->ops = ops;
     d->ctx = ctx;
     d->locality = locality;
-    d->poll_us = 100;
+    d->poll_us = 20;
     d->t.a_ms = TIS_TIMEOUT_A_MS;
     d->t.b_ms = TIS_TIMEOUT_B_MS;
     d->t.c_ms = TIS_TIMEOUT_C_MS;
@@ -141,7 +151,7 @@ int tis_init(tis_dev *d, const tis_ops *ops, void *ctx, unsigned locality)
 
 int tis_request_locality(tis_dev *d)
 {
-    uint64_t end;
+    uint64_t start, end;
     uint8_t acc;
     int rc;
 
@@ -157,7 +167,8 @@ int tis_request_locality(tis_dev *d)
     }
     if ((rc = wr8(d, TIS_ACCESS, TIS_ACCESS_REQUEST_USE)))
         return rc;
-    end = d->ops->now_us(d->ctx) + (uint64_t)d->t.a_ms * 1000u;
+    start = d->ops->now_us(d->ctx);
+    end = start + (uint64_t)d->t.a_ms * 1000u;
     for (;;) {
         if ((rc = rd8(d, TIS_ACCESS, &acc)))
             return rc;
@@ -169,7 +180,7 @@ int tis_request_locality(tis_dev *d)
             d->stats.timeouts++;
             return TIS_E_LOCALITY;
         }
-        d->ops->sleep_us(d->ctx, d->poll_us);
+        backoff(d, start);
     }
 }
 

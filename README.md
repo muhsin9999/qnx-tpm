@@ -13,8 +13,11 @@ This project writes that missing piece for TPMs with the standard **FIFO
 
 - `src/tis/`: the FIFO protocol (localities, burstCount, expect, dataAvail,
   responseRetry, cancel, spec timeouts). Hardware-independent C99.
-- *(next)* `src/driver/`: a QNX resource manager that owns the chip's
-  registers and publishes `/dev/tpm0`.
+- `src/driver/`: `tpm-tis`, a QNX resource manager that maps the chip's
+  registers, takes a locality, sends `TPM2_Startup` if no firmware did (`-S`)
+  and publishes `/dev/tpm0`: write one command, read its response. It allows
+  one writer at a time, and read-only opens for `devctl()` (chip identity and
+  counters; cancel the running command). It can drop root once set up (`-U`).
 - *(next)* `src/tcti/`: the module QNX's `tabrm` loads to reach `/dev/tpm0`,
   so the stock `tpm2_*` tools work.
 
@@ -34,6 +37,28 @@ make check
   registers. It runs TPM2_Startup, 1,000 GetRandom calls with burst sizes of
   1–64 bytes, then resets, extends and reads PCR 16, checking the result
   against SHA-256 computed independently.
+
+## Running on QNX 8.0 (QEMU)
+
+```sh
+source ~/qnx800/qnxsdp-env.sh
+make qnx                            # build/qnx/tpm-tis, tpm0-selftest
+tools/qnx/vm-image.sh --autotest    # test VM in ~/qnxvm-tpm with our programs
+tools/qnx/vm-test.sh                # boot it headless with a tpm-tis + swtpm, run the self-test
+```
+
+First on-target run (12 Nov 2026, `results/2026-11-12-first-boot.log`):
+
+```
+tpm-tis: TPM 2.0 at 0xfed40000, vendor 1014 device 0001 rev 1, FIFO, locality 0
+PASS  1000 x GetRandom(32): 0 failed, mean 5865 us, worst 79069 us
+PASS  PCR16 from the TPM equals SHA-256 computed on QNX
+INFO  driver: 1006 commands, 0 errors, 0 timeouts, 0 retries
+```
+
+The timings are for an emulated TPM: every register access exits from the
+VM to QEMU, and QEMU talks to swtpm over a socket. The VM itself runs nested
+inside WSL2. A real chip will differ.
 
 ## Licence
 
