@@ -354,7 +354,7 @@ const JOURNEYS = {
 const DECISIONS = [
   ['Write the missing piece, reuse the rest', 'QNX already ships tabrm, the TSS and the tpm2 tools. Only the layer that reaches the chip was missing, so that is all we wrote: QNX’s own tools run on it unmodified.', 'tools/qnx/tabrm.cfg · tcti_module_name'],
   ['Protocol core with no hardware in it', 'The FIFO protocol lives in plain C99 behind four functions (read, write, clock, sleep). On Linux it runs against a fake chip that injects faults, and against a real software TPM.', 'src/tis/ · make check'],
-  ['One writer, many readers', 'A TPM runs one command at a time, so /dev/tpm0 takes one writer and refuses a second with EBUSY. Read-only opens can still ask for chip info or cancel a long command.', 'src/driver/tpm_tis_drv.c · io_open()'],
+  ['One writer, many readers', 'A TPM runs one command at a time, so /dev/tpm0 takes one writer and refuses a second with EBUSY. Read-only opens can still ask for chip info or cancel a long command.', 'src/driver/tpm_tis_drv.c · tpm_open()'],
   ['Never send a command twice', 'After a crash the TCTI reconnects but does not re-send the command in flight. It may already have run, and running PCR_Extend twice would silently corrupt a measurement.', 'src/tcti/tcti_tpmdev.c · reconnect()'],
   ['A driver crash costs one call', 'SLM restarts only the driver; tabrm is deliberately not its dependant. In 5 of 5 runs the app lost one call and kept signing with the same key.', 'tools/qnx/slm-tpm.xml'],
   ['Check every claim from outside', 'PCR values and the policy digest are recomputed on the host with Python’s hashlib. The codelab is tested by running its own command blocks in a fresh clone and a fresh VM.', 'tools/check_ota.py · tools/codelab-check.sh'],
