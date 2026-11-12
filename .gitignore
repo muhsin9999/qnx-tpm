@@ -3,3 +3,4 @@ notes/
 *.o
 __pycache__/
 .venv/
+.vercel/

@@ -1,0 +1,6 @@
+{
+  "buildCommand": "bash tools/build_site.sh",
+  "outputDirectory": "build/qnx-tpm-architecture",
+  "installCommand": "true",
+  "framework": null
+}

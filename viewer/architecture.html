@@ -1,0 +1,681 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>qnx-tpm architecture</title>
+<meta name="description" content="How qnx-tpm gives QNX 8.0 a TPM 2.0: the layers from app to chip, a crash and an update gate step by step, and every register access of a real command, recorded on QNX.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #ECEEE9; --surface: #F8F9F6; --ink: #121619; --muted: #5C635D; --faint: #969D96;
+    --line: #D0D5CE; --guide: #DEE2DB; --accent: #0D7A67; --accent-tint: #D6ECE6; --block: #C0392B; --block-tint: #F5DDD9;
+    --chip: #E3E7E0; --rowbg: #E9ECE6;
+    --display: 'IBM Plex Sans Condensed', 'Arial Narrow', sans-serif;
+    --body: 'Inter', system-ui, sans-serif;
+    --mono: 'IBM Plex Mono', ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--body); display: flex; flex-direction: column; min-height: 640px; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .status { display: flex; justify-content: space-between; align-items: center; padding: 12px 32px; border-bottom: 1px solid var(--line); flex: none; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand svg { width: 30px; height: 30px; display: block; }
+  .brand b { font-family: var(--display); font-weight: 600; font-size: 24px; letter-spacing: .01em; }
+  nav { display: flex; gap: 22px; margin-left: 36px; }
+  nav a { color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 500; padding: 4px 0; border-bottom: 2px solid transparent; }
+  nav a:hover { color: var(--ink); }
+  nav a.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+  .emu { color: var(--muted); font-family: var(--mono); font-size: 11px; letter-spacing: .03em; }
+
+  .head { padding: 22px 32px 0; border-bottom: 1px solid var(--line); flex: none; }
+  .eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: .1em; color: var(--muted); text-transform: uppercase; }
+  .head h1 { font-family: var(--display); font-weight: 600; font-size: 36px; line-height: 1.08; margin-top: 8px; }
+  .tabs { display: flex; gap: 32px; margin-top: 16px; }
+  .tabs a { font-size: 15px; color: var(--muted); text-decoration: none; padding-bottom: 11px; border-bottom: 3px solid transparent; white-space: nowrap; }
+  .tabs a:hover { color: var(--ink); }
+  .tabs a.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+
+  main { flex: 1; min-height: 0; display: flex; }
+  .view { display: none; flex: 1; min-height: 0; }
+  .view.on { display: flex; }
+
+  /* ---------- map ---------- */
+  .stagewrap { flex: 1; min-width: 0; position: relative; overflow: hidden; }
+  .stage { position: absolute; left: 0; top: 0; width: 1066px; height: 690px; transform-origin: 0 0; }
+  .stage svg.edges { position: absolute; inset: 0; width: 1066px; height: 690px; overflow: visible; pointer-events: none; }
+  .lane { position: absolute; left: 28px; font-family: var(--mono); font-size: 10px; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; line-height: 1.35; width: 80px; }
+  .lbl { position: absolute; font-family: var(--mono); font-size: 10px; letter-spacing: .03em; color: var(--muted); white-space: nowrap; transition: color .2s; }
+  .lbl.hot { color: var(--accent); }
+  .lbl.ink { color: var(--ink); }
+  .node { position: absolute; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 15px; display: flex; flex-direction: column; gap: 6px; transition: border-color .2s, opacity .2s, background .2s; }
+  .node:hover { border-color: var(--faint); }
+  .node.emul { background: transparent; border-style: dashed; border-color: var(--faint); }
+  .node.sel { border: 2px solid var(--accent); padding: 11px 14px; }
+  .node.sel.bad { border-color: var(--block); }
+  .node.quiet { opacity: .45; }
+  .node .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .node .nm { font-family: var(--display); font-weight: 600; font-size: 21px; line-height: 1.1; }
+  .node.big .nm { font-size: 26px; }
+  .tag { font-family: var(--mono); font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; padding: 2px 6px; border-radius: 3px; white-space: nowrap; }
+  .tag.ours { background: var(--accent-tint); color: var(--accent); }
+  .tag.qnx { border: 1px solid var(--line); color: var(--muted); }
+  .tag.emu { border: 1px dashed var(--faint); color: var(--muted); }
+  .node .ds { font-size: 12px; line-height: 1.45; color: var(--muted); }
+  .node .mt { font-family: var(--mono); font-size: 10px; letter-spacing: .03em; }
+  .pipe { display: flex; gap: 6px; padding-top: 4px; font-family: var(--mono); font-size: 10px; letter-spacing: .03em; flex-wrap: wrap; }
+  .pipe i { font-style: normal; color: var(--faint); }
+  .pipe span { transition: color .2s; }
+  .pipe span.hot { color: var(--accent); font-weight: 600; }
+  .kernel { position: absolute; background: var(--ink); color: #ECEEE9; border-radius: 8px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; transition: box-shadow .2s; }
+  .kernel.sel { box-shadow: 0 0 0 3px var(--accent); }
+  .kernel b { font-family: var(--display); font-weight: 600; font-size: 22px; }
+  .kernel span { font-family: var(--mono); font-size: 10.5px; letter-spacing: .03em; color: #BFC6BE; line-height: 1.6; }
+  .hint { position: absolute; left: 120px; top: 664px; font-family: var(--mono); font-size: 10px; letter-spacing: .03em; color: var(--muted); }
+  .dot { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; box-shadow: 0 0 0 9px rgba(13,122,103,.18); transition: left .6s cubic-bezier(.4,0,.2,1), top .6s cubic-bezier(.4,0,.2,1), opacity .3s; z-index: 5; pointer-events: none; }
+  .dot.bad { background: var(--block); box-shadow: 0 0 0 9px rgba(192,57,43,.18); }
+
+  .panel { width: 380px; flex: none; background: var(--surface); border-left: 1px solid var(--line); padding: 22px 28px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+  .panel hr { border: 0; border-top: 1px solid var(--line); }
+  .panel h2 { font-family: var(--display); font-weight: 600; font-size: 30px; line-height: 1.05; word-break: break-word; }
+  .ttl { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin-top: 6px; }
+  .ttl .tag { margin-bottom: 5px; }
+  .sub2 { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .panel p.d { font-size: 13px; line-height: 1.5; color: var(--muted); margin-top: 8px; }
+  .metric { display: flex; align-items: baseline; gap: 12px; margin-top: 8px; }
+  .metric b { font-family: var(--display); font-weight: 600; font-size: 22px; white-space: nowrap; }
+  .metric span { font-size: 12px; color: var(--muted); line-height: 1.35; }
+  .steps { list-style: none; margin-top: 4px; }
+  .steps li { display: flex; gap: 10px; font-size: 13px; line-height: 1.45; margin-top: 6px; }
+  .steps li i { font-style: normal; font-family: var(--mono); font-size: 10px; color: var(--accent); padding-top: 2px; }
+  .code a { display: block; font-family: var(--mono); font-size: 11px; color: var(--ink); margin-top: 6px; text-underline-offset: 3px; }
+
+  .jsw { display: flex; gap: 20px; border-bottom: 1px solid var(--line); }
+  .jsw button { font-size: 13px; color: var(--muted); padding-bottom: 10px; border-bottom: 2px solid transparent; }
+  .jsw button.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+  .jsteps { list-style: none; }
+  .jsteps li { display: flex; gap: 14px; cursor: pointer; }
+  .jsteps .rail { width: 16px; flex: none; display: flex; flex-direction: column; align-items: center; padding-top: 15px; }
+  .jsteps .rail i { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--faint); flex: none; transition: background .2s, border-color .2s; }
+  .jsteps .rail u { width: 1px; flex: 1; background: var(--line); margin-top: 2px; }
+  .jsteps li:last-child .rail u { visibility: hidden; }
+  .jsteps .tx { flex: 1; padding: 10px 0; }
+  .jsteps .hd { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .jsteps .hd b { font-size: 14px; font-weight: 600; color: var(--faint); transition: color .2s; }
+  .jsteps .hd span { font-family: var(--mono); font-size: 11px; color: var(--faint); white-space: nowrap; }
+  .jsteps .ds { font-size: 12px; line-height: 1.45; color: var(--faint); margin-top: 3px; transition: color .2s; }
+  .jsteps li.done .rail i { background: var(--ink); border-color: var(--ink); }
+  .jsteps li.done .rail u { background: var(--ink); }
+  .jsteps li.done b, .jsteps li.done .ds { color: var(--muted); }
+  .jsteps li.cur .rail i { background: var(--accent); border-color: var(--accent); }
+  .jsteps li.cur.bad .rail i { background: var(--block); border-color: var(--block); }
+  .jsteps li.cur b { color: var(--ink); }
+  .jsteps li.cur .hd span { color: var(--accent); }
+  .jsteps li.cur.bad .hd span { color: var(--block); }
+  .jsteps li.cur .ds { color: var(--muted); }
+  .jctl { display: flex; align-items: center; gap: 10px; }
+  .round { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; flex: none; }
+  .round:hover { border-color: var(--faint); }
+  .round.fill { background: var(--ink); border-color: var(--ink); }
+  .round svg { width: 15px; height: 15px; }
+  .jctl .pos { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-left: 4px; }
+
+  /* ---------- on the wire ---------- */
+  #v-wire .wmain { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 18px 32px; gap: 16px; overflow-y: auto; }
+  .wctl { display: flex; justify-content: space-between; align-items: center; gap: 16px 24px; flex-wrap: wrap; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { font-size: 13px; padding: 7px 14px; color: var(--muted); }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--ink); color: #ECEEE9; font-weight: 500; }
+  .scrub { display: flex; align-items: center; gap: 12px; }
+  .scrub .mono { font-family: var(--mono); font-size: 10px; color: var(--muted); min-width: 56px; }
+  .scrub input { width: 260px; accent-color: var(--accent); }
+  .src { font-family: var(--mono); font-size: 11px; letter-spacing: .02em; color: var(--muted); }
+  .wire { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px 10px; }
+  .wire svg { display: block; width: 100%; }
+  .wire svg text { font-family: var(--mono); }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .stat b { font-family: var(--display); font-weight: 600; font-size: 26px; display: block; }
+  .stat span { font-size: 12px; color: var(--muted); line-height: 1.35; }
+  .legend { display: flex; gap: 20px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .states { display: flex; gap: 4px; margin-top: 10px; }
+  .states span { flex: 1; text-align: center; font-family: var(--mono); font-size: 9.5px; letter-spacing: .04em; padding: 6px 2px; border-radius: 4px; background: var(--rowbg); color: var(--faint); text-transform: uppercase; transition: background .2s, color .2s; }
+  .states span.on { background: var(--accent); color: #fff; }
+  .access { font-family: var(--mono); font-size: 12px; margin-top: 10px; line-height: 1.6; }
+  .access .k { color: var(--muted); display: inline-block; width: 64px; }
+  .alist { position: relative; list-style: none; max-height: 330px; overflow-y: auto; border-top: 1px solid var(--line); }
+  .alist li { display: grid; grid-template-columns: 52px 18px 1fr; gap: 6px; font-size: 12px; padding: 6px 2px; border-bottom: 1px solid var(--guide); cursor: pointer; color: var(--muted); }
+  .alist li .t { font-family: var(--mono); font-size: 10.5px; }
+  .alist li .o { font-family: var(--mono); font-size: 10.5px; font-weight: 600; }
+  .alist li.cur { color: var(--ink); background: var(--accent-tint); }
+  .alist li:hover { color: var(--ink); }
+
+  /* ---------- decisions ---------- */
+  #v-decisions { overflow-y: auto; padding: 24px 32px 32px; }
+  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-content: start; width: 100%; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; }
+  .card .n { font-family: var(--mono); font-size: 10px; color: var(--accent); letter-spacing: .08em; }
+  .card h3 { font-family: var(--display); font-weight: 600; font-size: 22px; line-height: 1.15; margin-top: 8px; }
+  .card p { font-size: 13px; line-height: 1.55; color: var(--muted); margin-top: 8px; }
+  .card .ev { font-family: var(--mono); font-size: 10px; color: var(--ink); margin-top: 12px; letter-spacing: .02em; }
+
+  @media (max-height: 820px) {
+    .head { padding-top: 14px; } .head h1 { font-size: 30px; } .tabs { margin-top: 10px; }
+  }
+  @media (max-width: 1100px) {
+    .view.on { flex-direction: column; overflow-y: auto; }
+    .stagewrap { flex: none; }
+    #v-wire .wmain { flex: none; overflow: visible; }
+    .panel { width: auto; border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+    .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 700px) {
+    .status { padding: 10px 16px; } .brand { flex-wrap: wrap; row-gap: 6px; } nav { margin-left: 0; width: 100%; gap: 18px; } .emu { display: none; }
+    .head { padding: 14px 16px 0; } .head h1 { font-size: 26px; } .tabs { gap: 18px; overflow-x: auto; }
+    #v-wire .wmain, #v-decisions { padding: 16px; }
+    .scrub input { width: 140px; }
+    .cards { grid-template-columns: 1fr; }
+    .panel { padding: 20px 16px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="status">
+  <div class="brand">
+    <svg aria-hidden="true" viewBox="0 0 30 30"><rect x="6" y="6" width="18" height="18" rx="3" fill="#121619"/><g stroke="#121619" stroke-width="1.6" stroke-linecap="round"><path d="M10 2.5v3M15 2.5v3M20 2.5v3M10 24.5v3M15 24.5v3M20 24.5v3M2.5 10h3M2.5 15h3M2.5 20h3M24.5 10h3M24.5 15h3M24.5 20h3"/></g><circle cx="15" cy="13.2" r="2.6" fill="#0D7A67"/><path d="M13.7 14.6h2.6l.9 4.6h-4.4z" fill="#0D7A67"/></svg>
+    <b>qnx-tpm</b>
+    <nav><a href="#map" class="on">Architecture</a><a href="https://github.com/muhsin9999/qnx-tpm/blob/master/codelab/README.md" target="_blank" rel="noopener">Codelab</a><a href="https://github.com/muhsin9999/qnx-tpm" target="_blank" rel="noopener">Code</a></nav>
+  </div>
+  <span class="emu">Emulated TPM · QEMU tpm-tis + swtpm</span>
+</header>
+
+<section class="head">
+  <div class="eyebrow">Architecture · recorded on QNX 8.0 · QEMU x86_64</div>
+  <h1 id="title">QNX ships the TPM tools. We wrote the part that reaches the chip.</h1>
+  <div class="tabs" role="tablist">
+    <a href="#map" data-tab="map" class="on">Map</a>
+    <a href="#journeys" data-tab="journeys">Journeys</a>
+    <a href="#wire" data-tab="wire">On the wire</a>
+    <a href="#decisions" data-tab="decisions">Decisions</a>
+  </div>
+</section>
+
+<main>
+  <section class="view on" id="v-map">
+    <div class="stagewrap" id="stagewrap">
+      <div class="stage" id="stage">
+        <svg class="edges" id="edges" viewBox="0 0 1066 690" aria-hidden="true"></svg>
+        <div class="lane" style="top:56px">Apps</div>
+        <div class="lane" style="top:186px">QNX broker</div>
+        <div class="lane" style="top:312px">TSS module</div>
+        <div class="lane" style="top:452px">Driver</div>
+        <div class="lane" style="top:600px">Hardware</div>
+        <div id="nodes"></div>
+        <div id="labels"></div>
+        <div class="hint" id="hint"></div>
+        <div class="dot" id="dot" style="opacity:0"></div>
+      </div>
+    </div>
+    <aside class="panel" id="panel" aria-live="polite"></aside>
+  </section>
+
+  <section class="view" id="v-wire">
+    <div class="wmain">
+      <div class="wctl">
+        <div class="seg" id="wphase"><button data-p="getrandom" class="on">TPM2_GetRandom</button><button data-p="startup">Probe + TPM2_Startup</button></div>
+        <div class="scrub">
+          <button class="round fill" id="wplay" aria-label="Play"></button>
+          <span class="mono" id="wnow"></span>
+          <input type="range" id="wpos" min="0" max="1" step="1" value="0" aria-label="Register access">
+          <span class="mono" id="wcount"></span>
+        </div>
+      </div>
+      <div class="src" id="wsrc"></div>
+      <div class="wire" id="wirebox"><svg id="wsvg" aria-label="Register accesses over time"></svg></div>
+      <div class="legend">
+        <span><svg width="12" height="12"><circle cx="6" cy="6" r="4.5" fill="none" stroke="#121619" stroke-width="1.5"/></svg>read</span>
+        <span><svg width="12" height="12"><rect x="1.5" y="1.5" width="9" height="9" fill="#121619"/></svg>write</span>
+        <span><svg width="22" height="12"><rect x="1" y="2" width="20" height="8" rx="2" fill="#0D7A67"/></svg>FIFO bytes (width = byte count)</span>
+        <span>Times are from QNX's monotonic clock, relative to the first access.</span>
+      </div>
+      <div class="stats" id="wstats"></div>
+    </div>
+    <aside class="panel" id="wpanel" aria-live="polite"></aside>
+  </section>
+
+  <section class="view" id="v-decisions"><div class="cards" id="cards"></div></section>
+</main>
+
+<script src="arch-regtrace.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+
+/* ------------------------------------------------------------------ */
+/* The system, as built. Every number below was measured on QNX 8.0   */
+/* (QEMU x86_64, emulated TPM) and is in results/ and the README.     */
+/* ------------------------------------------------------------------ */
+const NODES = {
+  tools: { x: 120, y: 26, w: 270, h: 96, name: 'tpm2_* tools', tag: 'qnx', sub: 'stock QNX binaries',
+    card: 'QNX’s own TPM command-line tools, unmodified.',
+    desc: 'The TPM tools that come with QNX SDP 8.0. They run unchanged on top of our driver, through tabrm: no QNX code was modified.',
+    metrics: [['“2.0” · “IBM”', 'family and manufacturer, as tpm2_getcap reports them'], ['13', 'stock tools used by the tests and the codelab'], ['0', 'changes to QNX code or binaries']],
+    inside: ['tpm2_getrandom, tpm2_getcap', 'tpm2_pcrreset, pcrextend, pcrread, pcrevent', 'tpm2_createprimary, create, load', 'tpm2_startauthsession, policypcr, unseal'],
+    code: ['codelab/README.md', 'tools/qnx/vm/data_files.custom'] },
+  apps: { x: 410, y: 26, w: 290, h: 96, name: 'Our apps', tag: 'ours', sub: 'TSS 2.0 ESAPI programs',
+    card: 'The OTA update gate, plus the stress and crash tests.',
+    desc: 'C programs that use QNX’s TSS libraries (ESAPI) like any real application would: through tabrm, never touching the driver directly.',
+    metrics: [['INSTALLED · BLOCKED', 'genuine update, then the same update with one byte changed'], ['481 · 0', 'TPM calls in the stress run · failed'], ['1', 'failed call per driver crash, in 5 of 5 runs']],
+    inside: ['ota-gate: seal an install key to PCR 16, unseal it only for the measured update', 'tpm-stress: ECC P-256 key, GetRandom, sign + verify, tampered digests rejected', 'tpm-heartbeat: signs every ~60 ms while the driver is killed'],
+    code: ['src/demo/ota_gate.c', 'src/tools/tpm_stress.c', 'src/tools/tpm_heartbeat.c'] },
+  tabrm: { x: 120, y: 160, w: 580, h: 86, name: 'tabrm', tag: 'qnx', sub: 'QNX TPM access broker + resource manager',
+    card: 'Shares one TPM between many apps on /dev/tpmrm0. Needs a module to reach the chip: QNX ships none.',
+    desc: 'QNX’s TPM broker. Apps open /dev/tpmrm0; tabrm swaps their sessions and keys in and out of the chip so they never collide. To reach real hardware it loads a TCTI module named in its config, and a free SDP install has no hardware one. That gap is what this project fills.',
+    metrics: [['same pid', 'before and after a driver crash: it never restarts'], ['16 · 16', 'sessions · transient objects configured'], ['1 finding', 'with 2+ clients it sometimes stalls while our layers sit idle']],
+    inside: ['Loads tcti_module_name from tabrm.cfg', 'Loads Intel’s resource-manager module', 'Context save/load to virtualise TPM handles'],
+    code: ['tools/qnx/tabrm.cfg', 'docs/FINDINGS.md'] },
+  tcti: { x: 120, y: 286, w: 580, h: 86, name: 'libtcti-tpmdev.so.1', tag: 'ours', sub: 'TSS 2.0 TCTI module, loaded by tabrm',
+    card: 'Turns each TPM command into one write() and one read() on /dev/tpm0. Reconnects after a driver crash.',
+    desc: 'A standard TSS 2.0 transport module. tabrm loads it by file name, and it carries each command to the driver as one write() and its answer back as one read().',
+    metrics: [['≤ 3 s', 'reconnect window after a driver crash, retried every 10 ms'], ['never', 're-sends a command that may already have run'], ['devctl', 'cancel a running command; check the locality']],
+    inside: ['transmit → write() on /dev/tpm0', 'receive → read(); a NULL buffer asks the size', 'cancel → DCMD_TPM_CANCEL', 'on an I/O error: drop the connection, reopen on the next command'],
+    code: ['src/tcti/tcti_tpmdev.c'] },
+  drv: { x: 120, y: 412, w: 580, h: 124, big: true, name: 'tpm-tis', tag: 'ours', sub: 'QNX resource manager · /dev/tpm0',
+    card: 'Maps the chip’s registers and speaks the TCG FIFO protocol. One writer at a time.', pipe: ['locality', 'send', 'go', 'poll', 'read'],
+    desc: 'A QNX resource manager. It maps the chip’s registers, owns locality 0, sends TPM2_Startup if no firmware did, and publishes /dev/tpm0: write a command, read its answer. The protocol core is plain C99 with no QNX calls, so it was tested on Linux first.',
+    metrics: [['1,000 · 0', 'GetRandom calls · errors, first boot on QNX'], ['≈ 1 ms', 'mean per GetRandom in the self-test'], ['96 + 11', 'host checks: fault-injecting fake chip + real swtpm']],
+    inside: ['resmgr_attach /dev/tpm0; thread pool', 'mmap_device_memory 0xFED40000, uncached', 'io_write: run the command under the chip lock', 'io_read: the answer, only for the open that asked', 'devctl: chip info, counters, cancel (skips the lock)', 'Second writer gets EBUSY; -U drops root'],
+    code: ['src/driver/tpm_tis_drv.c', 'src/driver/hw_mmio.c', 'src/tis/tis.c'] },
+  chip: { x: 120, y: 576, w: 580, h: 72, emul: true, name: 'TPM 2.0', tag: 'emu', sub: 'QEMU tpm-tis → swtpm on the host',
+    card: 'QEMU’s emulated tpm-tis device, backed by swtpm. Same registers as a discrete PC TPM.',
+    desc: 'Here the chip is QEMU’s emulated tpm-tis device, backed by swtpm, a software TPM 2.0 running on the host. The driver speaks the standard TCG PC Client FIFO interface, the same registers a discrete TPM on a PC exposes. It has not yet been run on a physical chip.',
+    metrics: [['1014 · 0001', 'vendor (IBM) · device, read from DID_VID'], ['0xFED40000', 'register window: 5 localities × 4 KiB'], ['not yet', 'tested on real silicon']],
+    inside: ['ACCESS: request and release a locality', 'STS: commandReady, tpmGo, dataAvail, expect, burstCount', 'DATA_FIFO: command in, answer out', 'INTERFACE_ID, DID_VID: what is this chip?'],
+    code: ['src/tis/tis_regs.h', 'tools/qnx/tpm-sock.sh'] },
+  slm: { x: 790, y: 412, w: 250, h: 124, name: 'slm', tag: 'qnx', sub: 'QNX System Launch and Monitor',
+    card: 'Starts the driver, then tabrm. Restarts only the driver if it dies.', meta: '1 failed call per crash',
+    desc: 'Starts the driver, starts tabrm once /dev/tpm0 exists, and restarts the driver if it dies. tabrm is deliberately not a dependant, so a driver restart leaves tabrm, its clients and their keys alone.',
+    metrics: [['61 ms', 'from the failed call to the next good one (saved run)'], ['5 of 5', 'crash runs recovered after 1 failed call'], ['same key', 'kept signing after the crash']],
+    inside: ['tpm-tis -f -S, repair: restart', 'start-tabrm.sh waits for /dev/tpm0', 'no <SLM:depend> from tabrm on the driver'],
+    code: ['tools/qnx/slm-tpm.xml', 'tools/qnx/start-tabrm.sh'] },
+  kernel: { x: 790, y: 160, w: 250, h: 212, kernel: true, name: 'procnto', sub: 'QNX 8.0 microkernel',
+    desc: 'The driver is an ordinary process. A write() on /dev/tpm0 becomes a message the kernel carries from tabrm to tpm-tis, and the reply brings the answer back. If the driver crashes, nothing else does.',
+    metrics: [['user space', 'driver, TCTI and tabrm all run outside the kernel'], ['0', 'kernel changes or kernel modules']],
+    inside: ['Message passing: write()/read() → the driver’s handlers', 'mmap_device_memory: registers mapped into the driver only', 'procmgr_daemon, thread pools, devctl'],
+    code: ['src/driver/tpm_tis_drv.c'] },
+};
+
+const EDGES = {
+  'tools-tabrm': { d: 'M255 122 V152', arrow: [255, 159, 'down'], labels: [[265, 130, 'libtcti_tabrm → /dev/tpmrm0']] },
+  'apps-tabrm': { d: 'M555 122 V152', arrow: [555, 159, 'down'], labels: [[565, 130, 'ESAPI → libtcti_tabrm']] },
+  'tabrm-tcti': { d: 'M410 246 V278', arrow: [410, 285, 'down'], labels: [[420, 256, 'loads it: tcti_module_name']] },
+  'tcti-drv': { d: 'M410 372 V404', arrow: [410, 411, 'down'], labels: [[420, 382, 'write() command · read() answer on /dev/tpm0']] },
+  'drv-chip': { d: 'M410 536 V568', arrow: [410, 575, 'down'], labels: [[420, 546, 'MMIO 0xFED40000 · FIFO registers']] },
+  'slm-drv': { d: 'M790 474 H708', arrow: [701, 474, 'left'], labels: [[712, 456, 'restarts it']] },
+  'tcti-kern': { d: 'M700 329 H782', faint: true, labels: [[710, 311, 'a message', 1]] },
+};
+
+const JOURNEYS = {
+  command: { label: 'One command', title: 'Follow one tpm2_getrandom from the tool to the chip and back.', steps: [
+    { h: 'Call', t: '0', d: 'tpm2_getrandom builds a TPM2_GetRandom command and hands it to QNX’s TSS.', nodes: ['tools'], dot: [120, 74] },
+    { h: 'Broker', t: 'tabrm', d: 'tabrm receives it on /dev/tpmrm0, puts the caller’s sessions and keys in the chip if needed, and passes it down.', nodes: ['tabrm'], edges: ['tools-tabrm'], dot: [120, 203] },
+    { h: 'Our TCTI', t: 'write()', d: 'libtcti-tpmdev, running inside tabrm, writes the command to /dev/tpm0. The kernel delivers it to tpm-tis as a message.', nodes: ['tcti', 'kernel'], edges: ['tabrm-tcti', 'tcti-kern'], dot: [120, 329] },
+    { h: 'Driver', t: '8 accesses', d: 'tpm-tis takes the chip lock, checks commandReady, pushes the bytes through DATA_FIFO and sets tpmGo.', nodes: ['drv'], edges: ['tcti-drv'], pipe: [0, 1, 2], dot: [120, 474] },
+    { h: 'Chip', t: '160 µs', d: 'The TPM works; the driver polls STS until dataAvail. In the recording: 3 polls, 160 µs from go to answer ready.', nodes: ['chip', 'drv'], edges: ['drv-chip'], pipe: [3], dot: [120, 612] },
+    { h: 'Answer', t: '≈ 1 ms', d: 'The driver reads the header, then the rest, and replies to tabrm’s read(). About 1 ms per GetRandom in the self-test. Every register access is in the On the wire tab.', nodes: ['drv', 'tcti', 'tabrm', 'tools'], edges: ['drv-chip', 'tcti-drv', 'tabrm-tcti', 'tools-tabrm'], pipe: [4], dot: [120, 74] },
+  ] },
+  crash: { label: 'A crash', title: 'Kill the driver while an app is signing, and watch QNX bring it back.', steps: [
+    { h: 'Signing', t: '0 s', d: 'tpm-heartbeat made an ECC key in the TPM and signs and verifies with it every ~60 ms, through tabrm.', nodes: ['apps', 'tabrm', 'tcti', 'drv'], edges: ['apps-tabrm', 'tabrm-tcti', 'tcti-drv'], dot: [410, 74] },
+    { h: 'Crash', t: '3.0 s', d: 'slay -s SEGV tpm-tis: the driver dies mid-use.', nodes: ['drv'], bad: true, dot: [120, 474] },
+    { h: 'One call fails', t: '3.025 s', d: 'The TCTI sees the dead connection and reports an I/O failure. It does not re-send: that command may already have run, and a PCR_Extend must never run twice.', nodes: ['tcti', 'apps'], edges: ['tcti-drv'], bad: true, dot: [120, 329] },
+    { h: 'Restarted', t: 'SLM', d: 'SLM restarts only the driver. tabrm is not its dependant: same pid, same clients, same keys.', nodes: ['slm', 'drv'], edges: ['slm-drv'], dot: [749, 474] },
+    { h: 'Reconnected', t: '3.086 s', d: 'On the next command the TCTI reopens /dev/tpm0. The app starts a fresh ESAPI context on the same tabrm connection.', nodes: ['tcti', 'drv', 'apps'], edges: ['tcti-drv'], dot: [410, 388] },
+    { h: 'Same key', t: '5 of 5 runs', d: 'The key made before the crash keeps signing. One failed call per crash, in each of 5 runs.', nodes: ['apps', 'chip'], edges: ['apps-tabrm', 'tabrm-tcti', 'tcti-drv', 'drv-chip'], dot: [410, 74] },
+  ] },
+  update: { label: 'An update', title: 'Install an update only if it is the exact one the TPM was provisioned for.', steps: [
+    { h: 'Provision', t: 'once', d: 'The TPM makes a random install key and seals it with a policy: release only while PCR 16 holds this update’s fingerprint. The sealed blob is useless on any other TPM.', nodes: ['apps', 'chip'], edges: ['apps-tabrm', 'drv-chip'], dot: [410, 74] },
+    { h: 'Measure', t: 'PCR 16', d: 'At install time: reset PCR 16, then extend it with the SHA-256 of the update file.', nodes: ['apps', 'chip'], edges: ['apps-tabrm', 'tabrm-tcti', 'tcti-drv', 'drv-chip'], dot: [120, 612] },
+    { h: 'Ask', t: 'PolicyPCR', d: 'Load the sealed key and ask for it inside a policy session that checks PCR 16.', nodes: ['apps', 'tabrm'], edges: ['apps-tabrm'], dot: [120, 203] },
+    { h: 'Genuine', t: 'INSTALLED', d: 'PCR 16 = f46e22b2…, which matches the policy. The TPM releases the key and the update installs.', nodes: ['apps', 'chip'], dot: [410, 74] },
+    { h: 'Tampered', t: 'BLOCKED', d: 'One byte changed: PCR 16 = 38db7212…. The TPM refuses (“a policy check failed”) and nothing is installed.', nodes: ['apps', 'chip'], bad: true, dot: [120, 612] },
+    { h: 'Checked', t: 'on the host', d: 'tools/check_ota.py recomputes both PCR values and the policy digest with Python’s hashlib. All match what the TPM reported.', nodes: ['apps'], dot: [410, 74] },
+  ] },
+};
+
+const DECISIONS = [
+  ['Write the missing piece, reuse the rest', 'QNX already ships tabrm, the TSS and the tpm2 tools. Only the layer that reaches the chip was missing, so that is all we wrote: QNX’s own tools run on it unmodified.', 'tools/qnx/tabrm.cfg · tcti_module_name'],
+  ['Protocol core with no hardware in it', 'The FIFO protocol lives in plain C99 behind four functions (read, write, clock, sleep). On Linux it runs against a fake chip that injects faults, and against a real software TPM.', 'src/tis/ · make check'],
+  ['One writer, many readers', 'A TPM runs one command at a time, so /dev/tpm0 takes one writer and refuses a second with EBUSY. Read-only opens can still ask for chip info or cancel a long command.', 'src/driver/tpm_tis_drv.c · io_open()'],
+  ['Never send a command twice', 'After a crash the TCTI reconnects but does not re-send the command in flight. It may already have run, and running PCR_Extend twice would silently corrupt a measurement.', 'src/tcti/tcti_tpmdev.c · reconnect()'],
+  ['A driver crash costs one call', 'SLM restarts only the driver; tabrm is deliberately not its dependant. In 5 of 5 runs the app lost one call and kept signing with the same key.', 'tools/qnx/slm-tpm.xml'],
+  ['Check every claim from outside', 'PCR values and the policy digest are recomputed on the host with Python’s hashlib. The codelab is tested by running its own command blocks in a fresh clone and a fresh VM.', 'tools/check_ota.py · tools/codelab-check.sh'],
+];
+
+const TITLES = { map: 'QNX ships the TPM tools. We wrote the part that reaches the chip.', wire: 'Every register access of one real TPM command, recorded on QNX.', decisions: 'Six choices behind the driver.' };
+const ESC = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const REPO = 'https://github.com/muhsin9999/qnx-tpm/blob/master/';
+const TAGTXT = { ours: 'ours', qnx: 'QNX', emu: 'emulated' };
+const MAPHINT = 'Click any part for what it does and what was measured. Teal tag: written for this project.';
+
+/* ---------- build the stage ---------- */
+const svgNS = 'http://www.w3.org/2000/svg';
+const edgeEls = {};
+for (const [id, e] of Object.entries(EDGES)) {
+  const p = document.createElementNS(svgNS, 'path');
+  p.setAttribute('d', e.d); p.setAttribute('fill', 'none'); p.setAttribute('stroke-linecap', 'round');
+  if (e.faint) p.setAttribute('stroke-dasharray', '3 4');
+  $('edges').appendChild(p);
+  let a = null;
+  if (e.arrow) {
+    const [x, y, dir] = e.arrow;
+    a = document.createElementNS(svgNS, 'path');
+    a.setAttribute('d', dir === 'down' ? `M${x - 5} ${y - 8} L${x + 5} ${y - 8} L${x} ${y} Z` : dir === 'left' ? `M${x + 8} ${y - 5} L${x + 8} ${y + 5} L${x} ${y} Z` : `M${x - 8} ${y - 5} L${x - 8} ${y + 5} L${x} ${y} Z`);
+    $('edges').appendChild(a);
+  }
+  const labs = e.labels.map(([x, y, t, sub]) => {
+    const d = document.createElement('div');
+    d.className = 'lbl'; d.style.left = x + 'px'; d.style.top = y + 'px'; d.textContent = t; d.dataset.sub = sub ? 1 : '';
+    $('labels').appendChild(d); return d;
+  });
+  edgeEls[id] = { p, a, labs, faint: e.faint };
+}
+for (const y of [142, 266, 392, 556]) {
+  const l = document.createElementNS(svgNS, 'path');
+  l.setAttribute('d', `M28 ${y} H100`); l.setAttribute('stroke', '#DEE2DB');
+  $('edges').prepend(l);
+}
+
+const nodeEls = {};
+for (const [id, n] of Object.entries(NODES)) {
+  const b = document.createElement('button');
+  b.dataset.node = id;
+  b.style.left = n.x + 'px'; b.style.top = n.y + 'px'; b.style.width = n.w + 'px'; b.style.height = n.h + 'px';
+  if (n.kernel) {
+    b.className = 'kernel';
+    b.innerHTML = `<b>procnto</b><span>QNX 8.0 microkernel<br>message passing<br>memory mapping<br>scheduling</span><span>The driver is an ordinary process: a crash is a restart, not a reboot.</span>`;
+  } else {
+    b.className = 'node' + (n.big ? ' big' : '') + (n.emul ? ' emul' : '');
+    b.innerHTML = `<div class="top"><span class="nm">${ESC(n.name)}</span><span class="tag ${n.tag}">${TAGTXT[n.tag]}</span></div>
+      <div class="ds">${ESC(n.card)}</div>` +
+      (n.pipe ? `<div class="pipe">${n.pipe.map((s, i) => `<span data-i="${i}">${ESC(s)}</span>`).join('<i>→</i>')}</div>` : '') +
+      (n.meta ? `<div class="mt">${ESC(n.meta)}</div>` : '');
+  }
+  $('nodes').appendChild(b);
+  nodeEls[id] = b;
+}
+
+function paint({ nodes = [], edges = [], pipe = [], sel = null, quiet = false, bad = false }) {
+  for (const [id, el] of Object.entries(nodeEls)) {
+    const on = id === sel || nodes.includes(id);
+    el.classList.toggle('sel', on);
+    el.classList.toggle('bad', on && bad);
+    el.classList.toggle('quiet', quiet && !on && id !== 'kernel');
+  }
+  for (const [id, e] of Object.entries(edgeEls)) {
+    const hot = edges.includes(id);
+    const col = hot ? '#0D7A67' : e.faint ? '#969D96' : '#121619';
+    e.p.setAttribute('stroke', col); e.p.setAttribute('stroke-width', hot ? 2.2 : e.faint ? 1.2 : 1.4);
+    if (e.a) e.a.setAttribute('fill', col);
+    e.labs.forEach(l => { l.classList.toggle('hot', hot); l.classList.toggle('ink', !hot && !e.faint && !l.dataset.sub); });
+  }
+  nodeEls.drv.querySelectorAll('.pipe span').forEach(s => s.classList.toggle('hot', pipe.includes(+s.dataset.i)));
+}
+
+/* ---------- map panel ---------- */
+let selected = 'drv';
+const codeLinks = files => files.map(f => `<a href="${REPO}${f}" target="_blank" rel="noopener">${ESC(f)}</a>`).join('');
+const EDGEFOR = { tools: ['tools-tabrm'], apps: ['apps-tabrm'], tabrm: ['tools-tabrm', 'apps-tabrm', 'tabrm-tcti'], tcti: ['tabrm-tcti', 'tcti-drv', 'tcti-kern'], drv: ['tcti-drv', 'drv-chip'], chip: ['drv-chip'], slm: ['slm-drv'], kernel: ['tcti-kern'] };
+function showNode(id) {
+  selected = id;
+  const n = NODES[id];
+  $('panel').innerHTML = `
+    <div><div class="eyebrow">${n.kernel ? 'The kernel' : n.tag === 'ours' ? 'Written for this project' : n.tag === 'qnx' ? 'Part of QNX' : 'Emulated hardware'}</div>
+      <div class="ttl"><h2>${ESC(n.name)}</h2>${n.tag ? `<span class="tag ${n.tag}">${TAGTXT[n.tag]}</span>` : ''}</div>
+      <div class="sub2">${ESC(n.sub)}</div>
+      <p class="d">${ESC(n.desc)}</p></div><hr>
+    <div><div class="eyebrow">Measured on QNX</div>
+      ${n.metrics.map(([v, l]) => `<div class="metric"><b>${ESC(v)}</b><span>${ESC(l)}</span></div>`).join('')}</div><hr>
+    <div><div class="eyebrow">Inside</div><ol class="steps">${n.inside.map((t, i) => `<li><i>${i + 1}</i><span>${ESC(t)}</span></li>`).join('')}</ol></div><hr>
+    <div class="code"><div class="eyebrow">Code</div>${codeLinks(n.code)}</div>`;
+  paint({ sel: id, edges: EDGEFOR[id] || [] });
+}
+$('stage').addEventListener('click', e => {
+  const b = e.target.closest('[data-node]');
+  if (!b) return;
+  if (tab === 'journeys') go('map');
+  showNode(b.dataset.node);
+});
+
+/* ---------- journeys ---------- */
+let jName = 'command', jStep = 0, jTimer = null;
+const ICON = {
+  play: '<svg viewBox="0 0 24 24" fill="#ECEEE9"><path d="M7 4l13 8-13 8z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="#ECEEE9"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="#121619" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 20L9 12l10-8v16zM5 19V5"/></svg>',
+  fwd: '<svg viewBox="0 0 24 24" fill="none" stroke="#121619" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4l10 8-10 8V4zM19 5v14"/></svg>',
+};
+function renderJourney() {
+  const J = JOURNEYS[jName];
+  $('title').textContent = J.title;
+  $('panel').innerHTML = `
+    <div class="jsw">${Object.entries(JOURNEYS).map(([k, v]) => `<button data-j="${k}" class="${k === jName ? 'on' : ''}">${v.label}</button>`).join('')}</div>
+    <ol class="jsteps">${J.steps.map((s, i) => `<li data-s="${i}" class="${s.bad ? 'bad' : ''}"><div class="rail"><i></i><u></u></div><div class="tx"><div class="hd"><b>${ESC(s.h)}</b><span>${ESC(s.t)}</span></div><div class="ds">${ESC(s.d)}</div></div></li>`).join('')}</ol>
+    <div class="jctl"><button class="round" id="jb" aria-label="Previous step">${ICON.back}</button><button class="round fill" id="jp" aria-label="Play">${ICON.play}</button><button class="round" id="jf" aria-label="Next step">${ICON.fwd}</button><span class="pos" id="jpos"></span></div>`;
+  $('panel').querySelectorAll('[data-j]').forEach(b => b.onclick = () => { stopJ(); jName = b.dataset.j; jStep = 0; renderJourney(); });
+  $('panel').querySelectorAll('[data-s]').forEach(li => li.onclick = () => { stopJ(); setStep(+li.dataset.s); });
+  $('jb').onclick = () => { stopJ(); setStep(Math.max(0, jStep - 1)); };
+  $('jf').onclick = () => { stopJ(); setStep(Math.min(J.steps.length - 1, jStep + 1)); };
+  $('jp').onclick = () => jTimer ? stopJ() : playJ();
+  setStep(jStep);
+}
+function setStep(i) {
+  const J = JOURNEYS[jName], s = J.steps[i];
+  jStep = i;
+  $('panel').querySelectorAll('[data-s]').forEach((li, k) => { li.classList.toggle('done', k < i); li.classList.toggle('cur', k === i); });
+  $('jpos').textContent = `${i + 1} / ${J.steps.length}`;
+  const dot = $('dot');
+  dot.style.opacity = 1; dot.style.left = s.dot[0] + 'px'; dot.style.top = s.dot[1] + 'px';
+  dot.classList.toggle('bad', !!s.bad);
+  paint({ nodes: s.nodes || [], edges: s.edges || [], pipe: s.pipe || [], quiet: true, bad: !!s.bad });
+  $('hint').textContent = `Step ${i + 1} of ${J.steps.length}. ${s.h}: ${s.t}.`;
+}
+function playJ() {
+  const n = JOURNEYS[jName].steps.length;
+  if (jStep >= n - 1) setStep(0);
+  $('jp').innerHTML = ICON.pause; $('jp').setAttribute('aria-label', 'Pause');
+  jTimer = setInterval(() => { if (jStep >= n - 1) return stopJ(); setStep(jStep + 1); }, 2600);
+}
+function stopJ() {
+  clearInterval(jTimer); jTimer = null;
+  if ($('jp')) { $('jp').innerHTML = ICON.play; $('jp').setAttribute('aria-label', 'Play'); }
+}
+
+/* ---------- stage scaling ---------- */
+function fit() {
+  const wrap = $('stagewrap');
+  const narrow = innerWidth <= 1100;
+  const w = wrap.clientWidth, h = narrow ? Infinity : wrap.clientHeight;
+  const s = Math.min(w / 1066, h / 690, 1.3);
+  $('stage').style.transform = `translate(${Math.max(0, (w - 1066 * s) / 2)}px, ${narrow ? 0 : Math.max(0, (h - 690 * s) / 2)}px) scale(${s})`;
+  wrap.style.height = narrow ? 690 * s + 'px' : '';
+}
+addEventListener('resize', () => { fit(); if (tab === 'wire') drawWire(); });
+
+/* ---------- on the wire: the register recording ---------- */
+const R = window.REGTRACE;
+const LANES = [['ID', 'identify'], ['ACCESS', 'locality'], ['STS', 'status'], ['DATA_FIFO', 'data']];
+const laneOf = reg => reg === 'ACCESS' ? 1 : reg === 'STS' ? 2 : reg === 'DATA_FIFO' ? 3 : 0;
+const STATES = ['idle', 'ready', 'reception', 'execution', 'completion'];
+const SCOL = { idle: '#DEE2DB', ready: '#C9D9D3', reception: '#9CC9BC', execution: '#121619', completion: '#0D7A67' };
+let wPhase = 'getrandom', wIdx = 0, wTimer = null, wList = [];
+function phaseList() {
+  const keep = wPhase === 'startup' ? ['probe', 'startup'] : ['getrandom'];
+  const a = R.accesses.filter(x => keep.includes(x.p));
+  const t0 = a[0].t;
+  return a.map(x => ({ ...x, rt: x.t - t0 }));
+}
+function bytesOf(x) { return x.reg === 'DATA_FIFO' ? x.n : 0; }
+function setPhase(p) {
+  wPhase = p; stopW();
+  document.querySelectorAll('#wphase button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  wList = phaseList();
+  wIdx = 0;
+  $('wpos').max = wList.length - 1; $('wpos').value = 0;
+  $('wcount').textContent = `${wList.length} accesses`;
+  const span = wList[wList.length - 1].rt;
+  const go = wList.find(x => x.what.startsWith('Go'));
+  const ready = wList.find(x => x.what.startsWith('Answer ready'));
+  const polls = wList.filter(x => x.what.startsWith('Still working')).length;
+  const sent = wList.filter(x => x.op === 'W' && x.reg === 'DATA_FIFO').reduce((s, x) => s + x.n, 0);
+  const got = wList.filter(x => x.op === 'R' && x.reg === 'DATA_FIFO').reduce((s, x) => s + x.n, 0);
+  $('wstats').innerHTML = [
+    [`${(span / 1000).toFixed(2)} ms`, 'first to last register access'],
+    [`${ready.t - go.t} µs`, 'from tpmGo to dataAvail: the chip working'],
+    [`${polls}`, `status polls while it worked`],
+    [`${sent} → ${got}`, 'bytes sent → bytes received through DATA_FIFO'],
+  ].map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join('');
+  $('wpanel').innerHTML = `
+    <div><div class="eyebrow">Access <span id="wn" style="text-transform:none"></span></div><h2 id="wwhat" style="margin-top:8px"></h2><p class="d" id="wdetail"></p>
+      <div class="access" id="wacc"></div>
+      <div class="states">${STATES.map(s => `<span data-st="${s}">${s}</span>`).join('')}</div></div><hr>
+    <div><div class="eyebrow">All accesses</div><ol class="alist" id="alist">${wList.map((x, i) => `<li data-i="${i}"><span class="t">${x.rt} µs</span><span class="o">${x.op}</span><span>${ESC(x.what)}</span></li>`).join('')}</ol></div>
+    <div class="note" style="font-size:12px;color:var(--muted);line-height:1.5">${wPhase === 'startup'
+      ? 'QEMU’s firmware had already started this TPM, so the chip answers TPM2_Startup with TPM_RC_INITIALIZE. That is the expected answer, and why tpm-tis -S checks first.'
+      : 'The answer carries 16 random bytes. These are the exact bytes the chip returned during the recording.'}</div>`;
+  $('alist').querySelectorAll('li').forEach(li => li.onclick = () => { stopW(); setW(+li.dataset.i); });
+  drawWire(); setW(0);
+}
+function drawWire() {
+  if (!R || !wList.length) return;
+  const svg = $('wsvg');
+  const W = Math.max(320, svg.clientWidth || $('wirebox').clientWidth - 36);
+  const L = 92, top = 10, lh = 48, H = top + LANES.length * lh + 64;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H);
+  const span = wList[wList.length - 1].rt || 1;
+  const X = t => L + (t / span) * (W - L - 14);
+  let s = '';
+  LANES.forEach(([nm, sub], i) => {
+    const y = top + i * lh;
+    s += `<rect x="${L - 6}" y="${y}" width="${W - L - 2}" height="${lh - 10}" rx="4" fill="#E9ECE6"/>`;
+    s += `<text x="0" y="${y + 16}" font-size="11" font-weight="600" fill="#121619">${nm}</text><text x="0" y="${y + 30}" font-size="9.5" fill="#5C635D">${sub}</text>`;
+  });
+  /* protocol state band */
+  const by = top + LANES.length * lh + 2;
+  for (let i = 0; i < wList.length; i++) {
+    const a = X(wList[i].rt), b = i + 1 < wList.length ? X(wList[i + 1].rt) : W - 14;
+    s += `<rect x="${a}" y="${by}" width="${Math.max(1, b - a)}" height="10" fill="${SCOL[wList[i].state]}"/>`;
+  }
+  s += `<text x="0" y="${by + 9}" font-size="9.5" fill="#5C635D">chip state</text>`;
+  /* time axis */
+  const ay = by + 26, stepUs = [50, 100, 200, 250, 500, 1000].find(u => u / span * (W - L - 14) >= 56) || 1000;
+  for (let t = 0; t <= span; t += stepUs) {
+    s += `<rect x="${X(t)}" y="${ay - 8}" width="1" height="5" fill="#969D96"/><text x="${X(t)}" y="${ay + 6}" font-size="9.5" fill="#5C635D" text-anchor="middle">${t} µs</text>`;
+  }
+  s += `<line id="wcur" x1="0" x2="0" y1="${top - 4}" y2="${by + 12}" stroke="#0D7A67" stroke-width="1.5"/>`;
+  const taken = [];               /* label x-ranges per row, so labels never overlap */
+  wList.forEach((x, i) => {
+    const cy = top + laneOf(x.reg) * lh + (lh - 10) / 2, cx = X(x.rt);
+    if (x.reg === 'DATA_FIFO') {
+      const w = Math.max(6, x.n * 2.2);
+      const txt = `${x.op === 'W' ? '→' : '←'} ${x.n} B`, right = cx + w + 50 > W;
+      const ty = x.n === 1 ? cy - 11 : cy + 4, tx = x.n === 1 ? cx + w / 2 : right ? cx - 4 : cx + w + 4;
+      const tw = txt.length * 6, x0 = x.n === 1 ? tx - tw / 2 : right ? tx - tw : tx;
+      const free = !taken.some(r => r.y === ty && x0 < r.b + 4 && x0 + tw > r.a - 4);
+      s += `<rect data-i="${i}" class="m" x="${cx}" y="${cy - 8}" width="${w}" height="16" rx="2" fill="${x.op === 'W' ? '#0D7A67' : '#3E9C8A'}"/>`;
+      if (free) { taken.push({ y: ty, a: x0, b: x0 + tw }); s += `<text x="${tx}" y="${ty}" font-size="9.5" fill="#121619" text-anchor="${x.n === 1 ? 'middle' : right ? 'end' : 'start'}">${txt}</text>`; }
+    } else if (x.op === 'W') {
+      s += `<rect data-i="${i}" class="m" x="${cx - 5}" y="${cy - 5}" width="10" height="10" fill="#121619"/>`;
+    } else {
+      s += `<circle data-i="${i}" class="m" cx="${cx}" cy="${cy}" r="4.5" fill="#F8F9F6" stroke="#121619" stroke-width="1.4"/>`;
+    }
+  });
+  svg.innerHTML = s;
+  svg.querySelectorAll('.m').forEach(m => { m.style.cursor = 'pointer'; m.onclick = () => { stopW(); setW(+m.dataset.i); }; });
+  setW(wIdx, true);
+}
+function setW(i, quiet) {
+  wIdx = i;
+  const x = wList[i], svg = $('wsvg');
+  const span = wList[wList.length - 1].rt || 1, W = +svg.getAttribute('viewBox').split(' ')[2], L = 92;
+  const cx = L + (x.rt / span) * (W - L - 14);
+  const cur = $('wcur'); if (cur) { cur.setAttribute('x1', cx); cur.setAttribute('x2', cx); }
+  svg.querySelectorAll('.m').forEach(m => m.setAttribute('opacity', +m.dataset.i === i ? 1 : +m.dataset.i < i ? .55 : .25));
+  $('wpos').value = i; $('wnow').textContent = `${x.rt} µs`;
+  if (quiet && !$('wwhat')) return;
+  $('wn').textContent = `${i + 1} of ${wList.length} · ${x.rt} µs`;
+  $('wwhat').textContent = x.what;
+  $('wdetail').textContent = x.detail || '';
+  const val = x.reg === 'DATA_FIFO' ? x.v.replace(/(..)/g, '$1 ').trim() : x.v;
+  $('wacc').innerHTML = `<div><span class="k">${x.op === 'R' ? 'read' : 'write'}</span>${ESC(x.reg)} (${x.n} byte${x.n > 1 ? 's' : ''})</div><div><span class="k">value</span>${ESC(val)}</div>`;
+  document.querySelectorAll('.states span').forEach(s => s.classList.toggle('on', s.dataset.st === x.state));
+  const li = $('alist').querySelector(`[data-i="${i}"]`);
+  $('alist').querySelectorAll('li').forEach(l => l.classList.toggle('cur', l === li));
+  if (li && !quiet) {            /* scroll the list only, never the page */
+    const L = $('alist');
+    if (li.offsetTop < L.scrollTop || li.offsetTop + li.offsetHeight > L.scrollTop + L.clientHeight) L.scrollTop = li.offsetTop - L.clientHeight / 2;
+  }
+}
+$('wpos').addEventListener('input', e => { stopW(); setW(+e.target.value); });
+$('wplay').innerHTML = ICON.play;
+$('wplay').onclick = () => wTimer ? stopW() : playW();
+function playW() {
+  if (wIdx >= wList.length - 1) setW(0);
+  $('wplay').innerHTML = ICON.pause; $('wplay').setAttribute('aria-label', 'Pause');
+  wTimer = setInterval(() => { if (wIdx >= wList.length - 1) return stopW(); setW(wIdx + 1); }, 900);
+}
+function stopW() { clearInterval(wTimer); wTimer = null; $('wplay').innerHTML = ICON.play; $('wplay').setAttribute('aria-label', 'Play'); }
+document.querySelectorAll('#wphase button').forEach(b => b.onclick = () => setPhase(b.dataset.p));
+if (R) $('wsrc').textContent = `${R.source} · ${R.info.slice(0, 2).join(' · ')}`;
+
+/* ---------- decisions ---------- */
+$('cards').innerHTML = DECISIONS.map(([h, p, ev], i) => `<article class="card"><div class="n">0${i + 1}</div><h3>${ESC(h)}</h3><p>${ESC(p)}</p><div class="ev">${ESC(ev)}</div></article>`).join('');
+
+/* ---------- tabs ---------- */
+let tab = 'map', wireReady = false;
+function go(name) {
+  if (!['map', 'journeys', 'wire', 'decisions'].includes(name)) name = 'map';
+  tab = name;
+  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === name));
+  $('v-map').classList.toggle('on', name === 'map' || name === 'journeys');
+  $('v-wire').classList.toggle('on', name === 'wire');
+  $('v-decisions').classList.toggle('on', name === 'decisions');
+  stopJ(); if (wireReady) stopW();
+  if (name === 'map') {
+    $('title').textContent = TITLES.map; $('dot').style.opacity = 0; $('hint').textContent = MAPHINT;
+    showNode(selected);
+  } else if (name === 'journeys') { renderJourney(); }
+  else { $('title').textContent = TITLES[name]; }
+  if (location.hash.slice(1) !== name) history.replaceState(null, '', '#' + name);
+  requestAnimationFrame(() => {
+    fit();
+    if (name === 'wire' && R) { if (!wireReady) { wireReady = true; setPhase(wPhase); } else drawWire(); }
+  });
+}
+document.querySelectorAll('.tabs a').forEach(a => a.addEventListener('click', e => { e.preventDefault(); go(a.dataset.tab); }));
+addEventListener('hashchange', () => go(location.hash.slice(1)));
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (tab === 'journeys') {
+    const n = JOURNEYS[jName].steps.length;
+    if (e.key === 'ArrowRight') { stopJ(); setStep(Math.min(n - 1, jStep + 1)); }
+    if (e.key === 'ArrowLeft') { stopJ(); setStep(Math.max(0, jStep - 1)); }
+  } else if (tab === 'wire') {
+    if (e.key === 'ArrowRight') { stopW(); setW(Math.min(wList.length - 1, wIdx + 1)); }
+    if (e.key === 'ArrowLeft') { stopW(); setW(Math.max(0, wIdx - 1)); }
+  }
+});
+
+document.fonts && document.fonts.ready.then(fit);
+go(location.hash.slice(1) || 'map');
+</script>
+</body>
+</html>
