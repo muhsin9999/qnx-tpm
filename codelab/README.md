@@ -261,7 +261,16 @@ tpm2_pcrevent 16 /data/qnx-tpm/ota/update-v2.bin
 tpm2_pcrread sha256:16
 ```
 
-`tpm2_pcrevent` hashes the file and extends PCR 16 with it.
+`tpm2_pcrevent` hashes the file (it prints the SHA-1, SHA-256, SHA-384 and
+SHA-512 digests) and extends PCR 16 with it:
+
+```
+  sha256:
+    16: 0xF46E22B22F4DCC0AA7128EE8B9192F6211BE43940F220F516AF1E2CDDC8F02DB
+```
+
+You can check that value on Linux with nothing but Python:
+`SHA-256(32 zero bytes || SHA-256(file))`. See `tools/check_ota.py`.
 
 ## 9. Seal a secret to that PCR value (5 min)
 
@@ -284,6 +293,11 @@ tpm2_create -C primary.ctx -L pcr16.policy -i secret.txt -u seal.pub -r seal.pri
 tpm2_load -C primary.ctx -u seal.pub -r seal.priv -c seal.ctx
 rm secret.txt
 ```
+
+`tpm2_policypcr` prints the policy digest:
+`1169001617d17ba91ebb66efea85e8c93dd20f5569980f659bb1dae4d4955271`. It's
+the same value the project's C program `ota-gate` computes for the same
+file, because the policy depends only on the PCR selection and value.
 
 `seal.priv` is encrypted by the TPM's storage key. It's safe to store
 anywhere, and useless on any other TPM.
@@ -322,8 +336,10 @@ One changed byte gives a completely different PCR 16, so the policy
 doesn't match and the TPM refuses:
 
 ```
-ERROR:esys:...  Esys_Unseal_Finish() Received a non-TPM Error
-... tpm:session(1):a policy check failed
+  sha256:
+    16: 0x38DB72120F3E51B1213DC75A1F3BCE655BD10D9FAC8416D49EE0CB505AD595AF
+ERROR: Esys_Unseal(0x99D) - tpm:session(1):a policy check failed
+ERROR: Unable to run tpm2_unseal
 ```
 
 Measure the genuine file again and the secret comes back:

@@ -52,7 +52,7 @@ QEMU=${QEMU//\$WORK/$WORK}
 QEMU=${QEMU//-nographic/-display none -monitor none -serial file:$WORK/console.log -no-reboot}
 echo "   $QEMU"
 cd "$VM"
-eval "$QEMU" &
+eval "exec $QEMU" &   # exec: QPID is QEMU itself, so the kill below stops it
 QPID=$!
 for _ in $(seq 180); do
     grep -q "=== qnx-tpm autotest done" "$WORK/console.log" 2>/dev/null && break
