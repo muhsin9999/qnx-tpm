@@ -1,0 +1,36 @@
+# OTA gate on QNX, 2026-11-12 20:06 UTC, followed by the host-side check (tools/check_ota.py)
+# QNX SDP 8.0 in QEMU 8.2.2 (KVM, nested in WSL2), tpm-tis device backed by swtpm 0.7.3
+--- 6. OTA gate: install only the update the TPM was provisioned for
+ota-gate: genuine update /data/qnx-tpm/ota/update-v2.bin, 65536 bytes
+ota-gate: update sha256          b4eaa745aacb98a52356dbb4dfcda75c158a1808c6dfb2f162a7f7ae0181e1b7
+ota-gate: expected PCR16         f46e22b22f4dcc0aa7128ee8b9192f6211be43940f220f516af1e2cddc8f02db
+ota-gate: policy digest          1169001617d17ba91ebb66efea85e8c93dd20f5569980f659bb1dae4d4955271
+ota-gate: install key sha256     5cb75cacab908860e143dc99fd48370b9a27045c0eafc39e32fc7fc4c55a6e57
+ota-gate: PROVISIONED: install key sealed to PCR16 = expected value (state in /tmp/ota-state)
+--- 6a. genuine update
+ota-gate: update /data/qnx-tpm/ota/update-v2.bin, 65536 bytes
+ota-gate: update sha256          b4eaa745aacb98a52356dbb4dfcda75c158a1808c6dfb2f162a7f7ae0181e1b7
+ota-gate: PCR16 after measuring  f46e22b22f4dcc0aa7128ee8b9192f6211be43940f220f516af1e2cddc8f02db
+ota-gate: install key sha256     5cb75cacab908860e143dc99fd48370b9a27045c0eafc39e32fc7fc4c55a6e57
+ota-gate: INSTALLED: TPM released the install key for this exact update
+--- 6b. same update with one byte changed
+ota-gate: update /data/qnx-tpm/ota/update-v2-tampered.bin, 65536 bytes
+ota-gate: update sha256          228ccaaf743763dfac86c97c6258dea820ab51f24dddae807960ef7e44176232
+ota-gate: PCR16 after measuring  38db72120f3e51b1213dc75a1f3bce655bd10d9fac8416d49ee0cb505ad595af
+ota-gate: TPM refused to release the install key: tpm:session(1):a policy check failed
+ota-gate: BLOCKED: this is not the update the TPM was provisioned for; nothing installed
+--- 6c. genuine update again
+ota-gate: update /data/qnx-tpm/ota/update-v2.bin, 65536 bytes
+ota-gate: update sha256          b4eaa745aacb98a52356dbb4dfcda75c158a1808c6dfb2f162a7f7ae0181e1b7
+ota-gate: PCR16 after measuring  f46e22b22f4dcc0aa7128ee8b9192f6211be43940f220f516af1e2cddc8f02db
+ota-gate: install key sha256     5cb75cacab908860e143dc99fd48370b9a27045c0eafc39e32fc7fc4c55a6e57
+ota-gate: INSTALLED: TPM released the install key for this exact update
+--- host check
+PASS  expected PCR16 printed at provisioning equals SHA-256 computed here
+PASS  policy digest computed by the TPM equals the PolicyPCR formula computed here
+PASS  genuine update measured on QNX gives the expected PCR16
+PASS  tampered update measured on QNX gives a different PCR16, equal to the one computed here
+PASS  genuine update installed, tampered one blocked, genuine installed again
+  genuine  PCR16 f46e22b22f4dcc0aa7128ee8b9192f6211be43940f220f516af1e2cddc8f02db
+  tampered PCR16 38db72120f3e51b1213dc75a1f3bce655bd10d9fac8416d49ee0cb505ad595af
+  policy         1169001617d17ba91ebb66efea85e8c93dd20f5569980f659bb1dae4d4955271

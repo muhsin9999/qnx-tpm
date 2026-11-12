@@ -14,7 +14,8 @@ if [ -n "${AUTOTEST_ENV:-}" ]; then
     AUTOENV="[uid=0 gid=0 perms=644] qnx-tpm/autotest.env=$REPO/build/autotest.env"
 fi
 mkdir -p "$VM/local/snippets"
-sed -e "s|@OUT@|$REPO/build/qnx|g" -e "s|@TOOLS@|$REPO/tools/qnx|g" -e "s|@AUTOTEST@|$AUTOTEST|" -e "s|@AUTOENV@|$AUTOENV|" \
+python3 "$REPO/tools/make_update.py" "$REPO/build/ota" >/dev/null
+sed -e "s|@BUILD@|$REPO/build|g" -e "s|@OUT@|$REPO/build/qnx|g" -e "s|@TOOLS@|$REPO/tools/qnx|g" -e "s|@AUTOTEST@|$AUTOTEST|" -e "s|@AUTOENV@|$AUTOENV|" \
     "$REPO/tools/qnx/vm/data_files.custom" > "$VM/local/snippets/data_files.custom"
 cp "$REPO/tools/qnx/vm/post_start.custom" "$VM/local/snippets/post_start.custom"
 cd "$VM"

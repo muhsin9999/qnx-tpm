@@ -32,5 +32,6 @@ if [ -n "${NO_TPM:-}" ]; then
     grep -q "no usable TPM at" "$RUN/console.log"
 else
     grep -q "SELFTEST PASSED" "$RUN/console.log" && grep -q "STRESS PASSED" "$RUN/console.log" \
-        && grep -q "PASS  heartbeat" "$RUN/console.log"
+        && grep -q "PASS  heartbeat" "$RUN/console.log" \
+        && python3 "$REPO/tools/check_ota.py" "$RUN/console.log" "$REPO/build/ota"
 fi

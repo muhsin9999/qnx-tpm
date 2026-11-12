@@ -56,9 +56,9 @@ make check
 
 ```sh
 source ~/qnx800/qnxsdp-env.sh
-make qnx                            # build/qnx/tpm-tis, tpm0-selftest, libtcti-tpmdev.so.1
+make qnx                            # build/qnx/: tpm-tis, libtcti-tpmdev.so.1, tools, ota-gate
 tools/qnx/vm-image.sh --autotest    # test VM in ~/qnxvm-tpm with our programs
-tools/qnx/vm-test.sh                # boot it headless with a tpm-tis + swtpm, run the self-test
+tools/qnx/vm-test.sh                # boot it headless with a tpm-tis + swtpm, run every on-target test
 ```
 
 First on-target run (12 Nov 2026, `results/2026-11-12-first-boot.log`):
@@ -95,6 +95,36 @@ PASS  driver: 1027 commands reached the chip (incl. tabrm's context swaps), 0 er
 
 **No TPM fitted:** `NO_TPM=1 tools/qnx/vm-test.sh` boots without the device.
 The driver reports `no usable TPM at 0xfed40000` and exits.
+
+**The demo: a car that refuses a tampered update** (`src/demo/ota_gate.c`,
+`results/2026-11-12-ota-gate.log`).
+
+1. *Provision* (once, at the factory): the TPM generates a random install
+   key and seals it under its storage key with a PolicyPCR policy: *release
+   only while PCR 16 holds the fingerprint of this exact update*. The sealed
+   blob is useless on any other TPM.
+2. *Install*: reset PCR 16, measure the update into it, ask for the key
+   under a policy session.
+
+```
+--- 6a. genuine update
+ota-gate: PCR16 after measuring  f46e22b22f4dcc0aa7128ee8b9192f6211be43940f220f516af1e2cddc8f02db
+ota-gate: INSTALLED: TPM released the install key for this exact update
+--- 6b. same update with one byte changed
+ota-gate: PCR16 after measuring  38db72120f3e51b1213dc75a1f3bce655bd10d9fac8416d49ee0cb505ad595af
+ota-gate: TPM refused to release the install key: tpm:session(1):a policy check failed
+ota-gate: BLOCKED: this is not the update the TPM was provisioned for; nothing installed
+--- 6c. genuine update again
+ota-gate: INSTALLED: TPM released the install key for this exact update
+```
+
+`tools/check_ota.py` then checks the run on the host with Python's hashlib
+alone: both PCR 16 values and the policy digest (from the PolicyPCR formula in
+the TPM 2.0 spec) must match what the TPM reported. The update files come from
+`tools/make_update.py`: a 64 KiB demo image and a copy with byte `0x9c40`
+flipped. They are not real firmware. A real OTA system would also check the
+vendor's signature on the update. The TPM step shown here makes sure the
+install secret only exists for the measured image.
 
 **Crash and restart** (`results/2026-11-12-crash-restart.log`): the driver and
 tabrm run under QNX's System Launch and Monitor (`tools/qnx/slm-tpm.xml`).

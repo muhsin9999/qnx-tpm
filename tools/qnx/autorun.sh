@@ -38,6 +38,16 @@ export TPM2TOOLS_TCTI="$D/lib/libtcti_tabrm.so.1:/dev/tpmrm0"
         kill $SP
     fi
     wait $SP
+    echo "--- 6. OTA gate: install only the update the TPM was provisioned for"
+    O=$D/ota
+    rm -rf /tmp/ota-state
+    TSS2_LOG=all+none $D/ota-gate provision $O/update-v2.bin /tmp/ota-state
+    echo "--- 6a. genuine update"
+    TSS2_LOG=all+none $D/ota-gate install $O/update-v2.bin /tmp/ota-state
+    echo "--- 6b. same update with one byte changed"
+    TSS2_LOG=all+none $D/ota-gate install $O/update-v2-tampered.bin /tmp/ota-state
+    echo "--- 6c. genuine update again"
+    TSS2_LOG=all+none $D/ota-gate install $O/update-v2.bin /tmp/ota-state
     echo "--- 5. crash: kill the driver under SLM while an app is using the TPM"
     slay -f tpm-tis tabrm >/dev/null 2>&1
     sleep 1
