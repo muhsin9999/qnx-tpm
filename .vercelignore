@@ -1,0 +1,7 @@
+# The site needs only the page, its data and the build script.
+/*
+!/viewer
+!/tools
+/tools/*
+!/tools/build_site.sh
+!/vercel.json
