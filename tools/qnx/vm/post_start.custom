@@ -1,0 +1,5 @@
+# qnx-tpm: run the on-target tests at boot when the image was built for it
+# (tools/qnx/vm-test.sh); a normal image skips this.
+if [ -x /data/qnx-tpm/autorun.sh -a -e /data/qnx-tpm/AUTOTEST ]; then
+    /data/qnx-tpm/autorun.sh
+fi

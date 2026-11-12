@@ -1,0 +1,7 @@
+# qnx-tpm: our programs on the VM's /data partition.
+# @OUT@ and @TOOLS@ are filled in by tools/qnx/vm-image.sh.
+[uid=0 gid=0 dperms=755 type=dir] qnx-tpm
+[uid=0 gid=0 perms=755] qnx-tpm/tpm-tis=@OUT@/tpm-tis
+[uid=0 gid=0 perms=755] qnx-tpm/tpm0-selftest=@OUT@/tpm0-selftest
+[uid=0 gid=0 perms=755] qnx-tpm/autorun.sh=@TOOLS@/autorun.sh
+@AUTOTEST@

@@ -1,0 +1,24 @@
+# First on-target run, 2026-11-12 17:53 UTC
+# QNX SDP 8.0 in QEMU 8.2.2 (KVM, nested in WSL2), tpm-tis device backed by swtpm 0.7.3
+=== qnx-tpm autotest: QNX qnxtpm 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64
+tpm-tis: TPM 2.0 at 0xfed40000, vendor 1014 device 0001 rev 1, FIFO, locality 0
+tpm-tis: serving /dev/tpm0
+crw-rw----  1 root root 0,   1 2026-11-12 17:52 /dev/tpm0
+PASS  TPM2_Startup (or already started)
+PASS  1000 x GetRandom(32): 0 failed, mean 5865 us, worst 79069 us
+PASS  PCR_Reset(16)
+PASS  PCR16 reads all zeros after reset
+PASS  PCR_Extend(16, sha256 of update)
+PASS  PCR16 from the TPM equals SHA-256 computed on QNX
+      TPM : 657127ce750f19c86f90961395a1a7f428f502362a05eb62231dab5d2f4c5f96
+      QNX : 657127ce750f19c86f90961395a1a7f428f502362a05eb62231dab5d2f4c5f96
+INFO  vendor 1014 device 0001 rev 1 at 0xfed40000, locality 0
+INFO  driver: 1006 commands, 0 errors, 0 timeouts, 0 retries, slowest 78997 us
+SELFTEST PASSED
+=== pidin
+     pid tid name                         prio STATE          Blocked                     
+  286739   1 data/qnx-tpm/tpm-tis          10r RECEIVE        1                           
+  286739   2 data/qnx-tpm/tpm-tis          10r RECEIVE        1                           
+  286739   3 data/qnx-tpm/tpm-tis          10r RECEIVE        1                           
+  286739   4 data/qnx-tpm/tpm-tis          10r RECEIVE        1                           
+=== qnx-tpm autotest done
