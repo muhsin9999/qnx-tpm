@@ -38,6 +38,21 @@ export TPM2TOOLS_TCTI="$D/lib/libtcti_tabrm.so.1:/dev/tpmrm0"
         kill $SP
     fi
     wait $SP
+    echo "--- 5. crash: kill the driver under SLM while an app is using the TPM"
+    slay -f tpm-tis tabrm >/dev/null 2>&1
+    sleep 1
+    TCTI_TPMDEV_TRACE=${TCTI_TRACE:-} $D/bin/slm $D/slm-tpm.xml &
+    n=0; while [ ! -e /dev/tpmrm0 -a $n -lt 50 ]; do sleep 0.1; n=$((n+1)); done
+    echo "driver pid before: $(pidin -p tpm-tis -f a 2>/dev/null | tail -1), tabrm pid: $(pidin -p tabrm -f a 2>/dev/null | tail -1)"
+    TSS2_LOG=all+none $D/tpm-heartbeat -k -t 8 -i 20 &
+    HB=$!
+    sleep 3
+    echo "      killing tpm-tis with SIGSEGV at $(date +%T)"
+    slay -s SEGV tpm-tis
+    wait $HB
+    [ -n "${TCTI_TRACE:-}" ] && grep -E "connection lost|reopened" $TCTI_TRACE
+    echo "driver pid after:  $(pidin -p tpm-tis -f a 2>/dev/null | tail -1), tabrm pid: $(pidin -p tabrm -f a 2>/dev/null | tail -1)"
+    $D/tpm0-selftest -n 0 >/dev/null 2>&1; true
     echo "=== pidin"
     pidin -p tpm-tis -p tabrm -f anp 2>/dev/null || pidin | grep -E "tpm-tis|tabrm"
     echo "=== slog2"

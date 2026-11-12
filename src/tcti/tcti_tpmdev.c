@@ -67,6 +67,7 @@ typedef struct tcti_tpmdev {
     enum tpmdev_state state;
     uint8_t rsp[RSP_MAX];
     size_t rsp_len;
+    unsigned reconnects;
     char path[128];
 } tcti_tpmdev;
 
@@ -76,6 +77,37 @@ static tcti_tpmdev *ctx_of(TSS2_TCTI_CONTEXT *c)
     if (!t || t->common.v1.magic != TCTI_TPMDEV_MAGIC)
         return NULL;
     return t;
+}
+
+/* The driver is a normal process; a supervisor (SLM) restarts it if it
+ * dies. When that happens our file descriptor is dead: we report the
+ * command in flight as failed (never re-send it: it may have run, and
+ * commands like PCR_Extend must not run twice) and reopen the device on
+ * the next transmit. */
+static void drop_connection(tcti_tpmdev *t, int err)
+{
+    trace("connection lost (%s), will reopen on next transmit", strerror(err));
+    if (t->fd >= 0)
+        close(t->fd);
+    t->fd = -1;
+    t->state = ST_IDLE;
+}
+
+static int reconnect(tcti_tpmdev *t)
+{
+    int i;
+    for (i = 0; i < 300; i++) {          /* up to ~3 s for the driver to come back */
+        t->fd = open(t->path, O_RDWR | O_CLOEXEC);
+        if (t->fd >= 0) {
+            t->reconnects++;
+            trace("reopened %s after %d ms", t->path, i * 10);
+            return 0;
+        }
+        if (errno != ENOENT && errno != EBUSY && errno != ENXIO)
+            break;
+        usleep(10000);
+    }
+    return -1;
 }
 
 static TSS2_RC tpmdev_transmit(TSS2_TCTI_CONTEXT *c, size_t size, const uint8_t *cmd)
@@ -89,11 +121,16 @@ static TSS2_RC tpmdev_transmit(TSS2_TCTI_CONTEXT *c, size_t size, const uint8_t 
         return TCTI_RC(TSS2_BASE_RC_BAD_REFERENCE);
     if (t->state != ST_IDLE)
         return TCTI_RC(TSS2_BASE_RC_BAD_SEQUENCE);
+    if (t->fd < 0 && reconnect(t))
+        return TCTI_RC(TSS2_BASE_RC_IO_ERROR);
     do
         n = write(t->fd, cmd, size);
     while (n < 0 && errno == EINTR);
-    if (n != (ssize_t)size)
+    if (n != (ssize_t)size) {
+        if (n < 0)   /* driver gone or failed: reopen before the next command */
+            drop_connection(t, errno);
         return TCTI_RC(TSS2_BASE_RC_IO_ERROR);
+    }
     t->state = ST_SENT;
     trace("transmit cc=%#x size=%zu", (unsigned)((cmd[6] << 24) | (cmd[7] << 16) | (cmd[8] << 8) | cmd[9]), size);
     return TSS2_RC_SUCCESS;
@@ -107,8 +144,11 @@ static TSS2_RC fetch(tcti_tpmdev *t)
     do
         n = read(t->fd, t->rsp, sizeof t->rsp);
     while (n < 0 && errno == EINTR);
-    if (n < 10)
+    if (n < 10) {
+        if (n < 0)   /* driver gone or failed: reopen before the next command */
+            drop_connection(t, errno);
         return TCTI_RC(n < 0 ? TSS2_BASE_RC_IO_ERROR : TSS2_BASE_RC_MALFORMED_RESPONSE);
+    }
     t->rsp_len = (size_t)n;
     t->state = ST_HAVE_RESPONSE;
     return TSS2_RC_SUCCESS;

@@ -1,0 +1,18 @@
+# Driver crash under SLM while an application signs with a TPM key, 2026-11-12 19:15 UTC
+# 5 consecutive runs; this is run 5. Runs 1-5: 1 failed call each, key kept each time, tabrm never restarted.
+# QNX SDP 8.0 in QEMU 8.2.2 (KVM, nested in WSL2), tpm-tis device backed by swtpm 0.7.3
+--- 5. crash: kill the driver under SLM while an app is using the TPM
+tpm-tis: TPM 2.0 at 0xfed40000, vendor 1014 device 0001 rev 1, FIFO, locality 0
+tpm-tis: serving /dev/tpm0
+driver pid before:   475159 , tabrm pid:   475160 
+      signing key created in the TPM; every call now signs with it
+      killing tpm-tis with SIGSEGV at 19:14:47
+slm: Component 'tpm-tis' (pid 475159) terminated by uncaught signal 11
+       3.025 s  call failed: tcti:IO failure
+tpm-tis: TPM 2.0 at 0xfed40000, vendor 1014 device 0001 rev 1, FIFO, locality 0
+tpm-tis: serving /dev/tpm0
+       3.086 s  service back: first good call after the failure
+      134 calls in 8 s: 133 good, 1 failed; longest gap between good calls 129.1 ms
+PASS  heartbeat: service recovered after the failure (83 good calls since, still signing with the key made before the crash)
+driver pid after:    557079 , tabrm pid:   475160 
+=== pidin

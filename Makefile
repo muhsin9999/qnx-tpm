@@ -39,7 +39,7 @@ QOUT    = build/qnx
 DRV     = src/driver/tpm_tis_drv.c src/driver/hw_mmio.c $(TIS)
 DRV_H   = src/driver/hw_mmio.h src/driver/tpm_dcmd.h $(TIS_H)
 
-qnx: $(QOUT)/tpm-tis $(QOUT)/tpm0-selftest $(QOUT)/libtcti-tpmdev.so.1 $(QOUT)/tpm-stress
+qnx: $(QOUT)/tpm-tis $(QOUT)/tpm0-selftest $(QOUT)/libtcti-tpmdev.so.1 $(QOUT)/tpm-stress $(QOUT)/tpm-heartbeat
 
 $(QOUT)/tpm-tis: $(DRV) $(DRV_H)
 	@mkdir -p $(QOUT)
@@ -52,6 +52,10 @@ $(QOUT)/tpm0-selftest: src/tools/tpm0_selftest.c tests/tpm2_cmd.h tests/sha256.h
 $(QOUT)/tpm-stress: src/tools/tpm_stress.c src/driver/tpm_dcmd.h
 	@mkdir -p $(QOUT)
 	$(QCC) $(QCFLAGS) -Isrc/driver -o $@ src/tools/tpm_stress.c -ltss2-esys -ltss2-tctildr -ltss2-rc
+
+$(QOUT)/tpm-heartbeat: src/tools/tpm_heartbeat.c
+	@mkdir -p $(QOUT)
+	$(QCC) $(QCFLAGS) -o $@ src/tools/tpm_heartbeat.c -ltss2-esys -ltss2-tctildr -ltss2-rc
 
 $(QOUT)/libtcti-tpmdev.so.1: src/tcti/tcti_tpmdev.c src/driver/tpm_dcmd.h
 	@mkdir -p $(QOUT)

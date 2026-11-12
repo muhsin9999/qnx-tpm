@@ -1,0 +1,19 @@
+<!-- QNX System Launch and Monitor (SLM) configuration: run the TPM driver
+     and QNX's TPM broker supervised, each restarted if it dies. tabrm
+     is not declared dependent on tpm-tis (SLM would restart it too):
+     start-tabrm.sh waits for /dev/tpm0 instead, so a driver crash costs
+     only the driver; tabrm and its clients stay, and our TCTI module
+     reopens /dev/tpm0. -->
+<SLM:system>
+  <SLM:component name="tpm-tis">
+    <SLM:command>/data/qnx-tpm/tpm-tis</SLM:command>
+    <SLM:args>-f -S</SLM:args>
+    <SLM:waitfor wait="pathname">/dev/tpm0</SLM:waitfor>
+    <SLM:repair>restart</SLM:repair>
+  </SLM:component>
+  <SLM:component name="tabrm">
+    <SLM:command>/data/qnx-tpm/start-tabrm.sh</SLM:command>
+    <SLM:waitfor wait="pathname">/dev/tpmrm0</SLM:waitfor>
+    <SLM:repair>restart</SLM:repair>
+  </SLM:component>
+</SLM:system>

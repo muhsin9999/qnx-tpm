@@ -96,6 +96,34 @@ PASS  driver: 1027 commands reached the chip (incl. tabrm's context swaps), 0 er
 **No TPM fitted:** `NO_TPM=1 tools/qnx/vm-test.sh` boots without the device.
 The driver reports `no usable TPM at 0xfed40000` and exits.
 
+**Crash and restart** (`results/2026-11-12-crash-restart.log`): the driver and
+tabrm run under QNX's System Launch and Monitor (`tools/qnx/slm-tpm.xml`).
+An application creates an ECC key and signs and verifies with it every
+~60 ms. Then `slay -s SEGV tpm-tis` kills the driver mid-use.
+
+- SLM sees the crash and restarts only the driver. tabrm is deliberately
+  not an SLM dependant, so it keeps running, along with its clients and
+  their keys.
+- `libtcti-tpmdev` sees the dead connection and reopens `/dev/tpm0` on the
+  next command. It never re-sends the command that was in flight: that
+  command may have run, and something like `PCR_Extend` must not run twice.
+- The application starts a fresh ESAPI context on the same tabrm connection
+  and restores its key handle.
+
+Result over 5 consecutive runs: **1 failed call per crash, then the same key
+keeps signing**; tabrm keeps the same pid. On one earlier run the crash
+landed while tabrm was swapping the key out of the TPM, and the key was lost.
+`tpm-heartbeat` now handles that case by re-deriving the primary key and
+checking its public key is identical. That path is written but has not yet
+been hit in a test run.
+
+```
+slm: Component 'tpm-tis' (pid 475159) terminated by uncaught signal 11
+      3.027 s  call failed: tcti:IO failure
+      3.085 s  service back: first good call after the failure
+PASS  heartbeat: service recovered after the failure (… still signing with the key made before the crash)
+```
+
 **Finding:** with two or more concurrent clients, QNX's tabrm sometimes stalls
 while our driver and TCTI are idle with every call answered. See
 [docs/FINDINGS.md](docs/FINDINGS.md) for the evidence and how to reproduce
