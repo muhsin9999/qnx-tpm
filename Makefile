@@ -39,7 +39,7 @@ QOUT    = build/qnx
 DRV     = src/driver/tpm_tis_drv.c src/driver/hw_mmio.c $(TIS)
 DRV_H   = src/driver/hw_mmio.h src/driver/tpm_dcmd.h $(TIS_H)
 
-qnx: $(QOUT)/tpm-tis $(QOUT)/tpm0-selftest $(QOUT)/libtcti-tpmdev.so.1 $(QOUT)/tpm-stress $(QOUT)/tpm-heartbeat $(QOUT)/ota-gate $(QOUT)/tpm-regtrace
+qnx: $(QOUT)/tpm-tis $(QOUT)/tpm0-selftest $(QOUT)/libtcti-tpmdev.so.1 $(QOUT)/tpm-stress $(QOUT)/tpm-heartbeat $(QOUT)/ota-gate $(QOUT)/tpm-regtrace $(QOUT)/tpm-rtcheck
 
 $(QOUT)/tpm-tis: $(DRV) $(DRV_H)
 	@mkdir -p $(QOUT)
@@ -68,5 +68,9 @@ $(QOUT)/tpm-regtrace: src/tools/tpm_regtrace.c src/driver/hw_mmio.c $(TIS) $(DRV
 $(QOUT)/libtcti-tpmdev.so.1: src/tcti/tcti_tpmdev.c src/driver/tpm_dcmd.h
 	@mkdir -p $(QOUT)
 	$(QCC) $(QCFLAGS) -shared -fPIC -Isrc/driver -Wl,-soname,libtcti-tpmdev.so.1 -o $@ src/tcti/tcti_tpmdev.c
+
+$(QOUT)/tpm-rtcheck: src/tools/tpm_rtcheck.c tests/tpm2_cmd.h
+	@mkdir -p $(QOUT)
+	$(QCC) $(QCFLAGS) -Itests -o $@ src/tools/tpm_rtcheck.c
 
 .PHONY: qnx

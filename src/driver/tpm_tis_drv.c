@@ -11,6 +11,14 @@
  *   DCMD_TPM_GET_INFO  chip identity and driver counters
  *   DCMD_TPM_CANCEL    abort the command currently running
  *
+ * Priority: by default the driver works at the priority of the program that
+ * sent the command (QNX message passing carries the client's priority to the
+ * server thread that receives it). So a low-priority app's TPM traffic,
+ * including the driver's polling of the chip, runs at that low priority and
+ * cannot delay higher-priority work. -P PRIO switches this off and runs the
+ * driver at one fixed priority, the way many drivers are written, so the two
+ * designs can be compared (tools/tpm_rtcheck.c).
+ *
  * The driver is a normal process: if it dies, the TPM's users get an
  * error, not a crashed system, and a supervisor (SLM) can restart it.
  */
@@ -24,6 +32,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -275,12 +284,13 @@ static int ensure_started(void)
 static void usage(const char *prog)
 {
     fprintf(stderr,
-        "usage: %s [-a addr] [-l locality] [-d path] [-S] [-U uid:gid] [-f] [-v]\n"
+        "usage: %s [-a addr] [-l locality] [-d path] [-S] [-U uid:gid] [-P prio] [-f] [-v]\n"
         "  -a addr      register base address (default 0x%x)\n"
         "  -l locality  0-4 (default 0)\n"
         "  -d path      device name (default /dev/tpm0)\n"
         "  -S           send TPM2_Startup if the TPM has not been started\n"
         "  -U uid:gid   run as this user and group once set up\n"
+        "  -P prio      fixed priority, no priority inheritance (for comparison only)\n"
         "  -f           stay in the foreground\n"
         "  -v           log every command to stderr\n",
         prog, TIS_MMIO_BASE);
@@ -291,19 +301,20 @@ int main(int argc, char **argv)
     const char *path = "/dev/tpm0", *drop = NULL;
     uint64_t phys = TIS_MMIO_BASE;
     unsigned locality = 0;
-    int opt, rc, startup = 0, foreground = 0;
+    int opt, rc, startup = 0, foreground = 0, fixed_prio = 0;
     dispatch_t *dpp;
     resmgr_attr_t rattr;
     thread_pool_attr_t tattr;
     thread_pool_t *tpp;
 
-    while ((opt = getopt(argc, argv, "a:l:d:SU:fv")) != -1) {
+    while ((opt = getopt(argc, argv, "a:l:d:SU:P:fv")) != -1) {
         switch (opt) {
         case 'a': phys = strtoull(optarg, NULL, 0); break;
         case 'l': locality = (unsigned)atoi(optarg); break;
         case 'd': path = optarg; break;
         case 'S': startup = 1; break;
         case 'U': drop = optarg; break;
+        case 'P': fixed_prio = atoi(optarg); break;
         case 'f': foreground = 1; break;
         case 'v': g.verbose = 1; break;
         default: usage(argv[0]); return 1;
@@ -328,7 +339,14 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    if ((dpp = dispatch_create_channel(-1, DISPATCH_FLAG_NOLOCK)) == NULL) {
+    int chid = -1;
+    if (fixed_prio > 0) {
+        /* Comparison mode: receiving threads keep their own priority
+         * instead of taking the sender's. */
+        chid = ChannelCreate(_NTO_CHF_DISCONNECT | _NTO_CHF_UNBLOCK | _NTO_CHF_FIXED_PRIORITY);
+        if (chid == -1) { perror("tpm-tis: ChannelCreate"); return 1; }
+    }
+    if ((dpp = dispatch_create_channel(chid, DISPATCH_FLAG_NOLOCK)) == NULL) {
         perror("tpm-tis: dispatch_create");
         return 1;
     }
@@ -368,6 +386,17 @@ int main(int argc, char **argv)
     fprintf(stderr, "tpm-tis: serving %s\n", path);
 
     memset(&tattr, 0, sizeof tattr);
+    static pthread_attr_t pattr;
+    if (fixed_prio > 0) {
+        struct sched_param sp = { .sched_priority = fixed_prio };
+        pthread_attr_init(&pattr);
+        pthread_attr_setinheritsched(&pattr, PTHREAD_EXPLICIT_SCHED);
+        pthread_attr_setschedpolicy(&pattr, SCHED_FIFO);
+        pthread_attr_setschedparam(&pattr, &sp);
+        tattr.attr = &pattr;
+        pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
+        fprintf(stderr, "tpm-tis: fixed priority %d, no priority inheritance\n", fixed_prio);
+    }
     tattr.handle = dpp;
     tattr.context_alloc = dispatch_context_alloc;
     tattr.block_func = dispatch_block;

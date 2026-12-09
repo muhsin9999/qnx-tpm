@@ -20,6 +20,23 @@ export TPM2TOOLS_TCTI="$D/lib/libtcti_tabrm.so.1:/dev/tpmrm0"
     fi
     sleep 1
     ls -l /dev/tpm0
+    if [ -n "${RTCHECK:-}" ]; then
+        T=${RT_SECS:-20}
+        echo "--- 7. real-time check: a 1 kHz loop at FIFO 50 and a TPM-busy app at priority 10, both on CPU 0"
+        echo "--- 7a. loop alone"
+        $D/tpm-rtcheck loop -k -p 50 -t $T
+        echo "--- 7b. loop + TPM load, driver at the client's priority (default)"
+        slay -f tpm-tis >/dev/null 2>&1; sleep 1; on -C 0 $D/tpm-tis ${TPM_TIS_ARGS:-}; sleep 1
+        on -p 10 $D/tpm-rtcheck load -t $((T+2)) & L=$!; sleep 1
+        $D/tpm-rtcheck loop -k -p 50 -t $T; wait $L
+        echo "--- 7c. loop + TPM load, driver at fixed priority 60 (no inheritance)"
+        slay -f tpm-tis >/dev/null 2>&1; sleep 1; on -C 0 $D/tpm-tis -P 60 ${TPM_TIS_ARGS:-}; sleep 1
+        on -p 10 $D/tpm-rtcheck load -t $((T+2)) & L=$!; sleep 1
+        $D/tpm-rtcheck loop -k -p 50 -t $T; wait $L
+        slay -f tpm-tis >/dev/null 2>&1
+        echo "=== qnx-tpm autotest done"
+        exit 0
+    fi
     $D/tpm0-selftest -n ${SELFTEST_N:-1000}
     echo "--- 2. QNX tabrm on top of the driver"
     TCTI_TPMDEV_TRACE=${TCTI_TRACE:-} tabrm -C $D/tabrm.cfg

@@ -1,0 +1,9 @@
+# NO_TPM=1 tools/qnx/vm-test.sh: the VM boots without a TPM; the driver must refuse cleanly (2026-12-09)
+=== qnx-tpm autotest: QNX qnxtpm 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64
+--- 0. register trace: one TPM2_Startup and one GetRandom, every register access
+tpm-regtrace: no TPM at this address
+--- 1. driver
+tpm-tis: no usable TPM at 0xfed40000: no TPM at this address
+driver did not start
+=== qnx-tpm autotest done
+exit=0

@@ -1,0 +1,76 @@
+# tools/qnx/vm-test.sh with AUTOTEST_ENV="RTCHECK=1 RT_SECS=20" (QNX 8.0, QEMU+KVM in WSL2, 2 vCPUs; everything on CPU 0), run 2026-12-09
+## run 1
+=== qnx-tpm autotest: QNX qnxtpm 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64
+--- 0. register trace: one TPM2_Startup and one GetRandom, every register access
+INFO startup ok rc 0x100
+INFO getrandom ok rc 0, 28 response bytes
+INFO 50 accesses recorded, 0 dropped, vendor 1014 device 0001
+--- 1. driver
+tpm-tis: TPM 2.0 at 0xfed40000, vendor 1014 device 0001 rev 1, FIFO, locality 0
+tpm-tis: serving /dev/tpm0
+crw-rw----  1 root root 0,   1 2026-12-09 10:46 /dev/tpm0
+--- 7. real-time check: a 1 kHz loop at FIFO 50 and a TPM-busy app at priority 10, both on CPU 0
+--- 7a. loop alone
+RTLOOP prio=50 cpu=0 gaps=20000 p99_gap_us<=1310 worst_gap_us=11460.6 missed_ticks=133 (gap > 1.5 ms) gaps_over_5ms=5
+--- 7b. loop + TPM load, driver at the client's priority (default)
+tpm-tis: TPM 2.0 at 0xfed40000, vendor 1014 device 0001 rev 1, FIFO, locality 0
+tpm-tis: serving /dev/tpm0
+TPMLOAD commands=12544 failed=0 per_second=570
+RTLOOP prio=50 cpu=0 gaps=20000 p99_gap_us<=2160 worst_gap_us=12210.7 missed_ticks=631 (gap > 1.5 ms) gaps_over_5ms=49
+--- 7c. loop + TPM load, driver at fixed priority 60 (no inheritance)
+tpm-tis: TPM 2.0 at 0xfed40000, vendor 1014 device 0001 rev 1, FIFO, locality 0
+tpm-tis: serving /dev/tpm0
+tpm-tis: fixed priority 60, no priority inheritance
+TPMLOAD commands=15036 failed=0 per_second=683
+RTLOOP prio=50 cpu=0 gaps=20000 p99_gap_us<=3680 worst_gap_us=14493.1 missed_ticks=6831 (gap > 1.5 ms) gaps_over_5ms=85
+=== qnx-tpm autotest done
+## run 2
+=== qnx-tpm autotest: QNX qnxtpm 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64
+--- 0. register trace: one TPM2_Startup and one GetRandom, every register access
+INFO startup ok rc 0x100
+INFO getrandom ok rc 0, 28 response bytes
+INFO 47 accesses recorded, 0 dropped, vendor 1014 device 0001
+--- 1. driver
+tpm-tis: TPM 2.0 at 0xfed40000, vendor 1014 device 0001 rev 1, FIFO, locality 0
+tpm-tis: serving /dev/tpm0
+crw-rw----  1 root root 0,   1 2026-12-09 10:48 /dev/tpm0
+--- 7. real-time check: a 1 kHz loop at FIFO 50 and a TPM-busy app at priority 10, both on CPU 0
+--- 7a. loop alone
+RTLOOP prio=50 cpu=0 gaps=20000 p99_gap_us<=2040 worst_gap_us=47147.9 missed_ticks=494 (gap > 1.5 ms) gaps_over_5ms=41
+--- 7b. loop + TPM load, driver at the client's priority (default)
+tpm-tis: TPM 2.0 at 0xfed40000, vendor 1014 device 0001 rev 1, FIFO, locality 0
+tpm-tis: serving /dev/tpm0
+TPMLOAD commands=8521 failed=0 per_second=387
+RTLOOP prio=50 cpu=0 gaps=20000 p99_gap_us<=3290 worst_gap_us=12701.0 missed_ticks=1102 (gap > 1.5 ms) gaps_over_5ms=116
+--- 7c. loop + TPM load, driver at fixed priority 60 (no inheritance)
+tpm-tis: TPM 2.0 at 0xfed40000, vendor 1014 device 0001 rev 1, FIFO, locality 0
+tpm-tis: serving /dev/tpm0
+tpm-tis: fixed priority 60, no priority inheritance
+TPMLOAD commands=13653 failed=0 per_second=621
+RTLOOP prio=50 cpu=0 gaps=20000 p99_gap_us<=3500 worst_gap_us=7056.7 missed_ticks=7541 (gap > 1.5 ms) gaps_over_5ms=4
+=== qnx-tpm autotest done
+## run 3
+=== qnx-tpm autotest: QNX qnxtpm 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64
+--- 0. register trace: one TPM2_Startup and one GetRandom, every register access
+INFO startup ok rc 0x100
+INFO getrandom ok rc 0, 28 response bytes
+INFO 44 accesses recorded, 0 dropped, vendor 1014 device 0001
+--- 1. driver
+tpm-tis: TPM 2.0 at 0xfed40000, vendor 1014 device 0001 rev 1, FIFO, locality 0
+tpm-tis: serving /dev/tpm0
+crw-rw----  1 root root 0,   1 2026-12-09 10:50 /dev/tpm0
+--- 7. real-time check: a 1 kHz loop at FIFO 50 and a TPM-busy app at priority 10, both on CPU 0
+--- 7a. loop alone
+RTLOOP prio=50 cpu=0 gaps=20000 p99_gap_us<=1890 worst_gap_us=12477.5 missed_ticks=326 (gap > 1.5 ms) gaps_over_5ms=23
+--- 7b. loop + TPM load, driver at the client's priority (default)
+tpm-tis: TPM 2.0 at 0xfed40000, vendor 1014 device 0001 rev 1, FIFO, locality 0
+tpm-tis: serving /dev/tpm0
+TPMLOAD commands=14345 failed=0 per_second=652
+RTLOOP prio=50 cpu=0 gaps=20000 p99_gap_us<=1130 worst_gap_us=2332.5 missed_ticks=33 (gap > 1.5 ms) gaps_over_5ms=0
+--- 7c. loop + TPM load, driver at fixed priority 60 (no inheritance)
+tpm-tis: TPM 2.0 at 0xfed40000, vendor 1014 device 0001 rev 1, FIFO, locality 0
+tpm-tis: serving /dev/tpm0
+tpm-tis: fixed priority 60, no priority inheritance
+TPMLOAD commands=14852 failed=0 per_second=675
+RTLOOP prio=50 cpu=0 gaps=20000 p99_gap_us<=3330 worst_gap_us=13056.6 missed_ticks=6122 (gap > 1.5 ms) gaps_over_5ms=11
+=== qnx-tpm autotest done
