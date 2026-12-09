@@ -1,0 +1,125 @@
+# tools/codelab-check.sh: codelab/README.md run verbatim in a fresh clone (commit 734791d) and a fresh VM, 2026-12-09
+== substitutions
+   3:dpkg -s qemu-system-x86 swtpm swtpm-tools git make gcc python3 >/dev/null && echo 'packages installed: qemu-system-x86 swtpm swtpm-tools git make gcc python3'
+   6:export WORK=/home/momoh_mustapha/projects/qnx-tpm/build/codelab-run
+   8:git clone -q /home/momoh_mustapha/projects/qnx-tpm
+== host blocks
+   name "tpm-tis", bus ISA
+   test_tis: 96 checks, 0 failed
+   test_swtpm: 11 checks, 0 failed (1005 commands, 0 retries)
+   qcc -Vgcc_ntox86_64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -Isrc/tis -Isrc/driver -o build/qnx/tpm-tis src/driver/tpm_tis_drv.c src/driver/hw_mmio.c src/tis/tis.c
+   tpm-tis
+   [uid=0 gid=0 perms=755] qnx-tpm/tpm-tis=/home/momoh_mustapha/projects/qnx-tpm/build/codelab-run/qnx-tpm/build/qnx/tpm-tis
+== QNX blocks as a boot script
+== boot (the guide's QEMU command, headless)
+   qemu-system-x86_64 -smp 2 --enable-kvm --cpu host -m 512M      -drive file=output/disk-qemu.vmdk,if=ide -kernel output/ifs.bin -display none -monitor none -serial file:/home/momoh_mustapha/projects/qnx-tpm/build/codelab-run/console.log -no-reboot      -chardev socket,id=chrtpm,path=/home/momoh_mustapha/projects/qnx-tpm/build/codelab-run/tpm/swtpm.sock      -tpmdev emulator,id=tpm0,chardev=chrtpm      -device tpm-tis,tpmdev=tpm0 
+qemu-system-x86_64: terminating on signal 15 from pid 1129153 (bash)
+=== qnx-tpm autotest: codelab
+tpm-tis: TPM 2.0 at 0xfed40000, vendor 1014 device 0001 rev 1, FIFO, locality 0
+tpm-tis: serving /dev/tpm0
+crw-rw----  1 root root 0,   1 2026-12-09 10:54 /dev/tpm0
+PASS  TPM2_Startup (or already started)
+PASS  100 x GetRandom(32): 0 failed, mean 1985 us, worst 2910 us
+PASS  PCR_Reset(16)
+PASS  PCR16 reads all zeros after reset
+PASS  PCR_Extend(16, sha256 of update)
+PASS  PCR16 from the TPM equals SHA-256 computed on QNX
+      TPM : 657127ce750f19c86f90961395a1a7f428f502362a05eb62231dab5d2f4c5f96
+      QNX : 657127ce750f19c86f90961395a1a7f428f502362a05eb62231dab5d2f4c5f96
+INFO  vendor 1014 device 0001 rev 1 at 0xfed40000, locality 0
+INFO  driver: 106 commands, 0 errors, 0 timeouts, 0 retries, slowest 3384 us
+SELFTEST PASSED
+{
+    "background": true,
+    "dev_path_name": "/dev/tpmrm0",
+    "tcti_module_name": "/data/qnx-tpm/lib/libtcti-tpmdev.so.1",
+    "tcti_mod_config": "/dev/tpm0",
+    "rm_module_name": "/data/qnx-tpm/lib/tabrm_rm_mod_intel.so",
+    "rm_mod_config": {
+        "max_sessions": 16,
+        "max_transient_objects": 16
+    }
+}
+nr--r--r--  1 root root 0 2026-12-09 10:54 /dev/tpmrm0
+cb63facab682f0be725613263da61aac
+TPM2_PT_FAMILY_INDICATOR:
+  raw: 0x322E3000
+  value: "2.0"
+--
+TPM2_PT_MANUFACTURER:
+  raw: 0x49424D00
+  value: "IBM"
+sha1: d4baa364f0a827fe23849b33981849d11cdc4df4
+sha256: b4eaa745aacb98a52356dbb4dfcda75c158a1808c6dfb2f162a7f7ae0181e1b7
+sha384: 16cd4168b10105eaddf1948bccc37e6cd710089c10fe9d9b81cfa66f940e3ae5f340b659e3988ed8bb0b46423d520248
+sha512: c79cd23e766f5bc875b33c36b141247de0447ca058f06d877cb1cf4d870ade753d0c0df694c8e2e88724d22a78c338a3b036e97a42fae183169c13f98d441ba4
+  sha256:
+    16: 0xF46E22B22F4DCC0AA7128EE8B9192F6211BE43940F220F516AF1E2CDDC8F02DB
+name-alg:
+  value: sha256
+  raw: 0xb
+attributes:
+  value: fixedtpm|fixedparent|sensitivedataorigin|userwithauth|restricted|decrypt
+  raw: 0x30072
+type:
+  value: rsa
+  raw: 0x1
+exponent: 65537
+bits: 2048
+scheme:
+  value: null
+  raw: 0x10
+scheme-halg:
+  value: null
+  raw: 0x0
+sym-alg:
+  value: aes
+  raw: 0x6
+sym-mode:
+  value: cfb
+  raw: 0x43
+sym-keybits: 128
+rsa: a3d06ff3bcec32d03f56b5b074b2abff5f237bb7cb12a0f0fe3aec9bf09b1624e113d7569125573254f9aac17ad51a90e4a0962a22d3fd04a912a05926e85619b6b707dc4b577d6c97592f9beca6695199fa94ea9a2e1274c6123452830ccc657946d6fd7c1cb14a56bd8e3ab3be5932da1dfd1a743b18e49874b87bf871b2707538ad4d1cf64ec05bbecb3d64c8bae456f8d0e108003def52c646e91c24ce763c4f146a01087cfb20517dddabba4e8533a6839aa8637cd4c11ac80e6402e92a5d56bce575876c050794465815d23d7c57e5c7b38d1477805f128bc0bc73be03a234ee52a17042baf962b324f9e9dfac17b2e5b5056bf2c3a92f826004a63e3f
+1169001617d17ba91ebb66efea85e8c93dd20f5569980f659bb1dae4d4955271
+name-alg:
+  value: sha256
+  raw: 0xb
+attributes:
+  value: fixedtpm|fixedparent
+  raw: 0x12
+type:
+  value: keyedhash
+  raw: 0x8
+algorithm: 
+  value: null
+  raw: 0x10
+keyedhash: 81d30a10e72e7be3cd525ba85dc01ccece29ba4d51916a1c5e2c9289b5d25b2e
+authorization policy: 1169001617d17ba91ebb66efea85e8c93dd20f5569980f659bb1dae4d4955271
+name: 000baba01ffc01cfd1de72247921a51cc0f43d34fd8339d1c7c4b702cab7315217a1
+1169001617d17ba91ebb66efea85e8c93dd20f5569980f659bb1dae4d4955271
+unlock-code-4711
+sha1: 169edf34d6befe5aab3b075485ddf778d39c945b
+sha256: 228ccaaf743763dfac86c97c6258dea820ab51f24dddae807960ef7e44176232
+sha384: 1b680abfb6fbfc365137ca5ece277c3a9105e00c2440fc602f193f69ff6fe18219a9a9199f78ee6df35b931222c3b6f9
+sha512: ee5c4a9d3969604976328256825f25cef9ef487e5353fee2f88a31837a2a378e0e7ce4a3c52e4d713733d980f7f566f0cdca5f1385b7552ca899d749f09ca918
+  sha256:
+    16: 0x38DB72120F3E51B1213DC75A1F3BCE655BD10D9FAC8416D49EE0CB505AD595AF
+f36e27264f34350465c72683dc3437338ee0bf1ab12b815da3485f478d8844ea
+ERROR: Esys_Unseal(0x99D) - tpm:session(1):a policy check failed
+ERROR: Unable to run tpm2_unseal
+sha1: d4baa364f0a827fe23849b33981849d11cdc4df4
+sha256: b4eaa745aacb98a52356dbb4dfcda75c158a1808c6dfb2f162a7f7ae0181e1b7
+sha384: 16cd4168b10105eaddf1948bccc37e6cd710089c10fe9d9b81cfa66f940e3ae5f340b659e3988ed8bb0b46423d520248
+sha512: c79cd23e766f5bc875b33c36b141247de0447ca058f06d877cb1cf4d870ade753d0c0df694c8e2e88724d22a78c338a3b036e97a42fae183169c13f98d441ba4
+1169001617d17ba91ebb66efea85e8c93dd20f5569980f659bb1dae4d4955271
+unlock-code-4711
+=== qnx-tpm autotest done
+== checks
+PASS  driver serves /dev/tpm0
+PASS  self-test passes
+PASS  tabrm publishes /dev/tpmrm0
+PASS  tpm2_getcap reports the manufacturer
+PASS  secret unsealed for the genuine file (twice)
+PASS  TPM refused for the tampered file
+CODELAB CHECK PASSED
+exit=0

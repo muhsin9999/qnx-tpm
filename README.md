@@ -7,6 +7,23 @@ writes that missing layer. It is a driver for TPMs with the standard TCG
 **FIFO (TIS) interface**, plus the TSS module that lets `tabrm` use it, so
 QNX's own TPM tools run unmodified on real TPM registers.
 
+**Built for a real-time system, and measured as one:**
+
+- **Security work never takes the controller's CPU.** The driver works at the
+  priority of whoever asked (QNX message passing carries it), so a
+  low-priority app hammering the TPM leaves a 1 kHz control loop alone. Pin the
+  same driver to a fixed high priority, as many drivers are written, and the
+  loop misses **about one cycle in three**. [Details below](#real-time-tpm-work-never-takes-the-controllers-cpu).
+- **A crash costs one call, never a repeated command.** SLM restarts the
+  driver; `tabrm`, its clients and their keys keep running, and a command that
+  may already have run (like `PCR_Extend`) is never sent twice.
+- **It found a bug in QNX's own TPM broker.** `tabrm` stalls with concurrent
+  clients in 4 of 10 runs while the driver is idle. Evidence and a reproducer:
+  [docs/FINDINGS.md](docs/FINDINGS.md).
+- **A tested codelab:** [codelab/README.md](codelab/README.md) takes you from
+  an emulated chip to a sealed secret on QNX, and is checked by running its
+  own commands in a fresh clone and VM.
+
 [![The qnx-tpm architecture page: the layers from the tpm2 tools down to the TPM chip, with the driver selected](docs/img/architecture.png)](https://qnx-tpm-architecture.vercel.app)
 
 **Interactive architecture:** [qnx-tpm-architecture.vercel.app](https://qnx-tpm-architecture.vercel.app).
@@ -68,6 +85,7 @@ restarts it.
 | One writer at a time (`EBUSY`); a command runs under the chip lock, and its answer goes only to the open that sent it | `tpm_open()`, `tpm_write()`, `tpm_read()` in `src/driver/tpm_tis_drv.c` |
 | `devctl()`: chip identity and counters, cancel a running command (bypasses the lock) | `tpm_devctl()`, [`src/driver/tpm_dcmd.h`](src/driver/tpm_dcmd.h) |
 | Register access: `mmap_device_memory` (uncached), `nanospin_ns` for short waits | [`src/driver/hw_mmio.c`](src/driver/hw_mmio.c) |
+| Priority: works at the client's priority by default (QNX message passing); `-P` creates the channel with `_NTO_CHF_FIXED_PRIORITY` for comparison | `main()` in `src/driver/tpm_tis_drv.c`, [`src/tools/tpm_rtcheck.c`](src/tools/tpm_rtcheck.c) |
 | Daemonising and dropping privileges (`procmgr_daemon`, `-U uid:gid`) | `main()` in `src/driver/tpm_tis_drv.c` |
 | TSS 2.0 TCTI module that QNX's `tabrm` loads; reconnect after a driver crash | [`src/tcti/tcti_tpmdev.c`](src/tcti/tcti_tpmdev.c), `reconnect()`, `drop_connection()` |
 | Supervision and restart with SLM | [`tools/qnx/slm-tpm.xml`](tools/qnx/slm-tpm.xml), [`tools/qnx/start-tabrm.sh`](tools/qnx/start-tabrm.sh) |
@@ -89,8 +107,9 @@ links to its saved log.
 | Driver killed (`SIGSEGV`) while an app signs every ~60 ms | 1 failed call, then the same key keeps signing; `tabrm` keeps its pid. 5 of 5 runs | [crash-restart](results/2026-11-12-crash-restart.log) |
 | OTA gate: genuine update, one byte changed, genuine again | INSTALLED, BLOCKED, INSTALLED; host check of PCR values and policy digest passes | [ota-gate](results/2026-11-12-ota-gate.log) |
 | Register recording of one `GetRandom(16)` | 21 register accesses in 0.89 ms; 160 µs from `tpmGo` to `dataAvail` | [regtrace](results/2026-11-12-regtrace.log) |
-| No TPM fitted (`NO_TPM=1`) | driver reports `no usable TPM at 0xfed40000` and exits | |
-| Codelab, run verbatim in a fresh clone and VM | 6 of 6 checks pass | `tools/codelab-check.sh` |
+| No TPM fitted (`NO_TPM=1`) | driver reports `no usable TPM at 0xfed40000` and exits | [no-tpm](results/2026-12-09-no-tpm.log) |
+| 1 kHz control loop beside a TPM-busy app (3 runs) | missed cycles: 33–1,102 with the driver at the client's priority; 6,122–7,541 at a fixed high priority | [rtcheck](results/2026-12-09-rtcheck.log) |
+| Codelab, run verbatim in a fresh clone and VM | 6 of 6 checks pass | [codelab-check](results/2026-12-09-codelab-check.log) (`tools/codelab-check.sh`) |
 
 ### The demo: a car that refuses a tampered update
 
@@ -149,6 +168,41 @@ On one earlier run the crash landed while `tabrm` was swapping the key out of
 the TPM, and the key was lost. `tpm-heartbeat` now handles that case: it
 re-derives the primary key and checks that the public key is identical. That
 path is written but has not been hit in a test run since.
+
+### Real time: TPM work never takes the controller's CPU
+
+A car's controller (brakes, steering, a motor) runs a fixed-rate loop that
+must never skip a cycle. The same ECU may also use the TPM to sign logs or
+check an update. TPM commands take a while, and the driver polls the chip
+while it waits. Does that work get in the controller's way?
+
+[`src/tools/tpm_rtcheck.c`](src/tools/tpm_rtcheck.c) runs a 1 kHz loop at
+`SCHED_FIFO` 50 next to an app at priority 10 that sends `TPM2_GetRandom` to
+`/dev/tpm0` back to back. Everything is pinned to CPU 0, as on a single-core
+controller. QNX 8.0's timer ticks every 1 ms, so the loop measures the gap
+between its wake-ups: a gap over 1.5 ms is a missed cycle. Three runs of 20 s
+(20,000 cycles each), [log](results/2026-12-09-rtcheck.log):
+
+| | Missed cycles (of 20,000) |
+|---|---|
+| Loop alone (the VM's own noise) | 133, 494, 326 |
+| Loop + TPM app, **driver at the client's priority** (default) | 631, 1,102, 33 |
+| Loop + TPM app, driver at a fixed priority 60 (`-P 60`) | **6,831, 7,541, 6,122** |
+
+**Why.** By default a QNX server thread runs at the priority of the client
+whose message it is handling. So the driver's polling, done for a priority-10
+app, runs at priority 10, and the loop at 50 simply pre-empts it. With `-P 60`
+the channel is created with `_NTO_CHF_FIXED_PRIORITY` and the pool threads run
+at 60, so every poll of the chip outranks the controller.
+
+**Honest about the VM.** Even at the client's priority, the TPM app adds some
+misses in two of the three runs. In this VM every TPM register access exits
+from the virtual CPU to QEMU, which then talks to swtpm over a socket, and no
+QNX priority can interrupt the virtual CPU while that happens. On real
+hardware a register access takes about a microsecond. The fixed-priority
+result is not VM noise: it repeats at 6,000 to 7,500 in every run.
+
+Reproduce: `AUTOTEST_ENV="RTCHECK=1 RT_SECS=20" tools/qnx/vm-image.sh --autotest && tools/qnx/vm-test.sh`.
 
 ### Finding: tabrm stalls with concurrent clients
 
