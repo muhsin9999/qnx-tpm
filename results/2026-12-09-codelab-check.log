@@ -1,18 +1,18 @@
 # tools/codelab-check.sh: codelab/README.md run verbatim in a fresh clone (commit 734791d) and a fresh VM, 2026-12-09
 == substitutions
    3:dpkg -s qemu-system-x86 swtpm swtpm-tools git make gcc python3 >/dev/null && echo 'packages installed: qemu-system-x86 swtpm swtpm-tools git make gcc python3'
-   6:export WORK=/home/momoh_mustapha/projects/qnx-tpm/build/codelab-run
-   8:git clone -q /home/momoh_mustapha/projects/qnx-tpm
+   6:export WORK=<repo>/build/codelab-run
+   8:git clone -q <repo>
 == host blocks
    name "tpm-tis", bus ISA
    test_tis: 96 checks, 0 failed
    test_swtpm: 11 checks, 0 failed (1005 commands, 0 retries)
    qcc -Vgcc_ntox86_64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -Isrc/tis -Isrc/driver -o build/qnx/tpm-tis src/driver/tpm_tis_drv.c src/driver/hw_mmio.c src/tis/tis.c
    tpm-tis
-   [uid=0 gid=0 perms=755] qnx-tpm/tpm-tis=/home/momoh_mustapha/projects/qnx-tpm/build/codelab-run/qnx-tpm/build/qnx/tpm-tis
+   [uid=0 gid=0 perms=755] qnx-tpm/tpm-tis=<repo>/build/codelab-run/qnx-tpm/build/qnx/tpm-tis
 == QNX blocks as a boot script
 == boot (the guide's QEMU command, headless)
-   qemu-system-x86_64 -smp 2 --enable-kvm --cpu host -m 512M      -drive file=output/disk-qemu.vmdk,if=ide -kernel output/ifs.bin -display none -monitor none -serial file:/home/momoh_mustapha/projects/qnx-tpm/build/codelab-run/console.log -no-reboot      -chardev socket,id=chrtpm,path=/home/momoh_mustapha/projects/qnx-tpm/build/codelab-run/tpm/swtpm.sock      -tpmdev emulator,id=tpm0,chardev=chrtpm      -device tpm-tis,tpmdev=tpm0 
+   qemu-system-x86_64 -smp 2 --enable-kvm --cpu host -m 512M      -drive file=output/disk-qemu.vmdk,if=ide -kernel output/ifs.bin -display none -monitor none -serial file:<repo>/build/codelab-run/console.log -no-reboot      -chardev socket,id=chrtpm,path=<repo>/build/codelab-run/tpm/swtpm.sock      -tpmdev emulator,id=tpm0,chardev=chrtpm      -device tpm-tis,tpmdev=tpm0 
 qemu-system-x86_64: terminating on signal 15 from pid 1129153 (bash)
 === qnx-tpm autotest: codelab
 tpm-tis: TPM 2.0 at 0xfed40000, vendor 1014 device 0001 rev 1, FIFO, locality 0
